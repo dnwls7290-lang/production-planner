@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, type ClipboardEvent, type KeyboardEvent } from "react"
+import { memo, useCallback, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react"
 import { addWeekDates, cellKey, emptyRow, parseYmd, rowInfo, type PlanSheet, type SheetRow, type SheetRowInfo } from "../sheet"
 import { isoWeek, weekLabel } from "../weeks"
 import { cn } from "@/lib/utils"
@@ -232,7 +232,15 @@ const Row = memo(function Row({
   )
 })
 
-export function SheetGrid({ sheet, onChange }: { sheet: PlanSheet; onChange: (f: (s: PlanSheet) => PlanSheet) => void }) {
+interface History {
+  undo: () => void
+  redo: () => void
+  canUndo: boolean
+  canRedo: boolean
+}
+
+export function SheetGrid({ sheet, onChange, history }: { sheet: PlanSheet; onChange: (f: (s: PlanSheet) => PlanSheet) => void; history?: History }) {
+  const [confirmDrop, setConfirmDrop] = useState(false)
   const cols = useMemo(() => buildCols(sheet), [sheet.dates, sheet.orderWeeks]) // eslint-disable-line react-hooks/exhaustive-deps
   const info = useMemo(() => rowInfo(sheet), [sheet])
   const ref = useRef<HTMLDivElement>(null)
@@ -350,6 +358,16 @@ export function SheetGrid({ sheet, onChange }: { sheet: PlanSheet; onChange: (f:
             엑셀처럼 칸에 바로 입력하세요. 방향키·Enter로 이동, 엑셀에서 여러 칸을 복사해 붙여넣을 수 있어요. 설비·C/T 칸을 비우면 위 행과 같은 설비·같은 금형(동시생산)으로 봐요.
           </p>
         </div>
+        {history && (
+          <>
+            <Button variant="outline" onClick={history.undo} disabled={!history.canUndo} title="Ctrl+Z">
+              ↶ 되돌리기
+            </Button>
+            <Button variant="outline" onClick={history.redo} disabled={!history.canRedo} title="Ctrl+Y">
+              ↷ 다시 실행
+            </Button>
+          </>
+        )}
         <Button variant="outline" onClick={() => onChange((s) => ({ ...s, rows: [...s.rows, emptyRow(s.orderWeeks.length)] }))}>
           + 행 추가
         </Button>
@@ -360,7 +378,11 @@ export function SheetGrid({ sheet, onChange }: { sheet: PlanSheet; onChange: (f:
           <Button
             variant="ghost"
             title="가장 앞 7일을 지워요"
-            onClick={() =>
+            className={cn(confirmDrop && "border border-red-500 text-red-600")}
+            onBlur={() => setConfirmDrop(false)}
+            onClick={() => {
+              if (!confirmDrop) return setConfirmDrop(true)
+              setConfirmDrop(false)
               onChange((s) => {
                 const drop = new Set(s.dates.slice(0, 7))
                 return {
@@ -369,9 +391,9 @@ export function SheetGrid({ sheet, onChange }: { sheet: PlanSheet; onChange: (f:
                   rows: s.rows.map((r) => ({ ...r, cells: Object.fromEntries(Object.entries(r.cells).filter(([k]) => !drop.has(k.split("|")[0]))) })),
                 }
               })
-            }
+            }}
           >
-            앞 주 지우기
+            {confirmDrop ? "정말 지울까요? 한 번 더 누르세요" : "앞 주 지우기"}
           </Button>
         )}
       </div>
