@@ -16,7 +16,7 @@ export interface LoadCell {
 
 export interface LoadTable {
   weeks: string[]
-  rows: { id: string; name: string; sub?: string; cells: Record<string, LoadCell> }[]
+  rows: { id: string; name: string; sub?: string; tonnage?: number; cells: Record<string, LoadCell> }[]
 }
 
 const toRate = (load: number, capa: number) => (capa > 0 ? load / capa : load > 0 ? Infinity : 0)
@@ -60,7 +60,7 @@ export function machineLoad(data: PlannerData, weeks: string[], qtyRows: QtyRow[
         for (const s of shots.values()) load += (s.shots * s.cycleSec) / 3600
         cells[w] = { load, capa, rate: toRate(load, capa), qty }
       }
-      return { id: m.id, name: m.name, sub: m.tonnage ? `${m.tonnage}T` : undefined, cells }
+      return { id: m.id, name: m.name, sub: m.tonnage ? `${m.tonnage}T` : undefined, tonnage: m.tonnage || 0, cells }
     }),
   }
 }
@@ -99,4 +99,31 @@ export function processLoad(data: PlannerData, weeks: string[], qtyRows: QtyRow[
 /** 계획에 등장하는 주차 + 앞으로의 기본 주차를 합쳐 정렬 */
 export function weeksInPlan(data: PlannerData, defaults: string[]): string[] {
   return [...new Set([...defaults, ...data.plan.map((r) => r.week)])].sort()
+}
+
+/**
+ * 톤수별 평균 (설비 1대 기준)
+ * 필요시간·CAPA = 그 톤수 설비들의 평균, 부하율 = 필요시간 합 ÷ CAPA 합
+ */
+export function tonnageLoad(machines: LoadTable): LoadTable {
+  const groups = new Map<number, LoadTable["rows"]>()
+  for (const r of machines.rows) {
+    const t = r.tonnage ?? 0
+    groups.set(t, [...(groups.get(t) ?? []), r])
+  }
+  const order = [...groups.keys()].sort((a, b) => (a || Infinity) - (b || Infinity))
+  return {
+    weeks: machines.weeks,
+    rows: order.map((t) => {
+      const rows = groups.get(t)!
+      const cells: Record<string, LoadCell> = {}
+      for (const w of machines.weeks) {
+        const load = rows.reduce((s, r) => s + r.cells[w].load, 0)
+        const capa = rows.reduce((s, r) => s + r.cells[w].capa, 0)
+        const qty = rows.reduce((s, r) => s + r.cells[w].qty, 0)
+        cells[w] = { load: load / rows.length, capa: capa / rows.length, rate: toRate(load, capa), qty }
+      }
+      return { id: `t${t}`, name: t ? `${t}T` : "톤수 미입력", sub: `${rows.length}대`, tonnage: t, cells }
+    }),
+  }
 }

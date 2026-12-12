@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import type { Worksheet } from "exceljs"
 import { readPlanSheet, readPlanWorkbook, type ImportResult } from "../excel"
+import { withDefaultTonnage } from "../plant"
 import type { PlannerData } from "../types"
 import { weekLabel } from "../weeks"
 import { Button } from "./fields"
@@ -77,7 +78,7 @@ export function applyImport(d: PlannerData, r: ImportResult): PlannerData {
   const oldProducts = new Map(d.isSample ? [] : d.products.map((p) => [p.code, p]))
   return {
     ...d,
-    machines: r.machines.map((m) => ({ ...m, tonnage: old.get(m.name)?.tonnage ?? 0, efficiency: old.get(m.name)?.efficiency })),
+    machines: withDefaultTonnage(r.machines.map((m) => ({ ...m, tonnage: old.get(m.name)?.tonnage ?? 0, efficiency: old.get(m.name)?.efficiency }))),
     products: r.products.map((p) => ({
       ...p,
       routing: oldProducts.get(p.code)?.routing ?? [],

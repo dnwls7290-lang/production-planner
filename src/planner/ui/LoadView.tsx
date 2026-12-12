@@ -28,7 +28,7 @@ function Cell({ c }: { c: LoadCell }) {
 }
 
 /** 주차 × 설비(공정) 부하율 표 */
-export function LoadMatrix({ table, title, unit }: { table: LoadTable; title: string; unit: string }) {
+export function LoadMatrix({ table, title, unit, totalRow = true }: { table: LoadTable; title: string; unit: string; totalRow?: boolean }) {
   const total = (w: string) => {
     const load = table.rows.reduce((s, r) => s + r.cells[w].load, 0)
     const capa = table.rows.reduce((s, r) => s + r.cells[w].capa, 0)
@@ -58,19 +58,21 @@ export function LoadMatrix({ table, title, unit }: { table: LoadTable; title: st
                 <tr key={r.id}>
                   <td className={cn(td, "sticky left-0 bg-background font-medium")}>
                     {r.name}
-                    {r.sub && <span className="ml-1 text-xs text-muted-foreground">{r.sub}</span>}
+                    {r.sub && <span className="ml-1 text-xs text-muted-foreground">({r.sub})</span>}
                   </td>
                   {table.weeks.map((w) => (
                     <Cell key={w} c={r.cells[w]} />
                   ))}
                 </tr>
               ))}
-              <tr className="font-semibold">
-                <td className={cn(td, "sticky left-0 bg-muted")}>합계</td>
-                {table.weeks.map((w) => (
-                  <Cell key={w} c={total(w)} />
-                ))}
-              </tr>
+              {totalRow && (
+                <tr className="font-semibold">
+                  <td className={cn(td, "sticky left-0 bg-muted")}>합계</td>
+                  {table.weeks.map((w) => (
+                    <Cell key={w} c={total(w)} />
+                  ))}
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -107,8 +109,11 @@ export function LoadBars({ table, title }: { table: LoadTable; title: string }) 
           const c = r.cells[w]
           const tone = rateTone(c.rate)
           return (
-            <div key={r.id} className="grid grid-cols-[5rem_1fr_4rem] items-center gap-2 text-sm">
-              <span className="truncate font-medium">{r.name}</span>
+            <div key={r.id} className="grid grid-cols-[7.5rem_1fr_4rem] items-center gap-2 text-sm">
+              <span className="truncate font-medium">
+                {r.name}
+                {r.sub && <span className="ml-1 text-xs font-normal text-muted-foreground">({r.sub})</span>}
+              </span>
               <div className="relative h-5 rounded bg-muted/60">
                 <div className="absolute inset-y-0 left-0 rounded border border-dashed border-foreground/30" style={{ width: `${(c.capa / max) * 100}%` }} />
                 <motion.div

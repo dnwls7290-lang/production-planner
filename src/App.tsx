@@ -1,6 +1,6 @@
 import { motion } from "motion/react"
 import { useMemo, useState } from "react"
-import { machineLoad, processLoad, weeklyHours } from "@/planner/calc"
+import { machineLoad, processLoad, tonnageLoad, weeklyHours } from "@/planner/calc"
 import { productionPlan, productionRows } from "@/planner/production"
 import { usePlannerData } from "@/planner/store"
 import { upcomingWeeks } from "@/planner/weeks"
@@ -34,6 +34,7 @@ export default function App() {
   const qtyRows = useMemo(() => productionRows(data, prodPlan), [data, prodPlan])
   const machines = useMemo(() => machineLoad(data, weeks, qtyRows), [data, weeks, qtyRows])
   const processes = useMemo(() => processLoad(data, weeks, qtyRows), [data, weeks, qtyRows])
+  const tonnage = useMemo(() => tonnageLoad(machines), [machines])
   const byDelivery = data.settings.basis === "delivery"
   const over = machines.rows.filter((r) => weeks.some((w) => r.cells[w].rate > 1)).length
 
@@ -127,8 +128,12 @@ export default function App() {
         <div className="grid gap-5">
           <div className="grid gap-5 lg:grid-cols-2">
             <LoadBars table={machines} title="설비별 부하 vs CAPA" />
-            <LoadBars table={processes} title="공정별 부하 vs CAPA" />
+            <div className="grid content-start gap-5">
+              <LoadBars table={tonnage} title="톤수별 평균 부하 vs CAPA (설비 1대 평균)" />
+              <LoadBars table={processes} title="공정별 부하 vs CAPA" />
+            </div>
           </div>
+          <LoadMatrix table={tonnage} title="톤수별 평균 부하율 (설비 1대 평균 필요시간 / CAPA)" unit="톤수" totalRow={false} />
           <LoadMatrix table={machines} title="설비별 주간 부하율" unit="설비" />
           <LoadMatrix table={processes} title="공정별 주간 부하율" unit="공정" />
         </div>

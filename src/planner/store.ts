@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { withDefaultTonnage } from "./plant"
 import { sampleData } from "./sample"
 import type { PlannerData } from "./types"
 
@@ -7,7 +8,10 @@ const KEY = "production-planner:v1"
 function load(): PlannerData {
   try {
     const raw = localStorage.getItem(KEY)
-    if (raw) return JSON.parse(raw) as PlannerData
+    if (raw) {
+      const d = JSON.parse(raw) as PlannerData
+      return d.isSample ? d : { ...d, machines: withDefaultTonnage(d.machines) }
+    }
   } catch {
     // 저장된 값이 깨졌으면 샘플로 시작
   }
