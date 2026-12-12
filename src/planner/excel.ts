@@ -7,6 +7,8 @@ export interface ImportResult {
   machines: Machine[]
   products: Product[]
   plan: PlanRow[]
+  /** ORDER 열에서 채운 주차 */
+  orderWeeks: string[]
   warnings: string[]
   /** 읽어온 날짜 범위 */
   from?: Date
@@ -117,6 +119,36 @@ export function readPlanSheet(ws: Worksheet): ImportResult {
   }
   if (!shiftCols.length) throw new Error("주간/야간 계획 열(NGÀY / ĐÊM)을 찾지 못했어요")
 
+  // 일일 칸이 덮는 주차
+  const dailyWeeks = new Set(shiftCols.map((s) => isoWeek(s.date)))
+
+  // ORDER 열: 머리글 'ORDER' 오른쪽으로 W49, W50, W51 … (머리글 아래 1~2행에 주차가 있음)
+  // 일일 칸에 없는 주차(보통 그다음 주)는 ORDER 수량을 납품으로 씀
+  const orderCols: { c: number; week: string }[] = []
+  {
+    let orderCol = 0
+    for (let c = 1; c <= colCount && !orderCol; c++) if (norm(cellValue(ws.getCell(headerRow, c))) === "ORDER") orderCol = c
+    if (orderCol) {
+      const firstDaily = [...dailyWeeks].sort()[0]
+      const baseYear = Number(firstDaily.slice(0, 4))
+      const baseWeek = Number(firstDaily.slice(6))
+      for (let r = headerRow; r <= headerRow + 2 && !orderCols.length; r++) {
+        for (let c = orderCol; c <= colCount; c++) {
+          const m = /^W\s*(\d{1,2})$/.exec(norm(cellValue(ws.getCell(r, c))))
+          if (!m) {
+            if (orderCols.length || c > orderCol + 1) break
+            continue
+          }
+          const n = Number(m[1])
+          // 연말 → 연초로 넘어가면 다음 해 (예: W52 다음 W01)
+          const year = n < baseWeek - 26 ? baseYear + 1 : baseYear
+          orderCols.push({ c, week: `${year}-W${String(n).padStart(2, "0")}` })
+        }
+      }
+    }
+  }
+  const orderFill = orderCols.filter((o) => !dailyWeeks.has(o.week))
+
   const machines = new Map<string, Machine>()
   const products: Product[] = []
   const qtyByKey = new Map<string, number>()
@@ -194,6 +226,13 @@ export function readPlanSheet(ws: Worksheet): ImportResult {
       const key = `${product.id}|${isoWeek(date)}`
       qtyByKey.set(key, (qtyByKey.get(key) ?? 0) + q)
     }
+    for (const { c, week } of orderFill) {
+      const q = num(cellValue(ws.getCell(r, c)))
+      if (q && q > 0) {
+        const key = `${product.id}|${week}`
+        qtyByKey.set(key, (qtyByKey.get(key) ?? 0) + q)
+      }
+    }
     if (notes) warnings.push(`${r}행 ${code}: 숫자가 아닌 메모 ${notes}칸은 건너뛰었어요`)
     if (!cycleSec && !product.sharedWith && hasQty) warnings.push(`${r}행 ${code}: C/T가 비어 있어 설비 시간을 계산하지 못했어요`)
 
@@ -217,6 +256,7 @@ export function readPlanSheet(ws: Worksheet): ImportResult {
     machines: sortedMachines,
     products,
     plan,
+    orderWeeks: orderFill.map((o) => o.week),
     warnings,
     from: new Date(Math.min(...dates)),
     to: new Date(Math.max(...dates)),

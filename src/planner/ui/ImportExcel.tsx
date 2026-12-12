@@ -99,7 +99,8 @@ export function importSummary(r: ImportResult, d: PlannerData) {
   const used = d.machines.length - out.length
   const products = d.products.filter((p) => !outIds.has(p.machineId)).length
   return (
-    `'${r.sheet}' 시트에서 설비 ${used}대, 품번 ${products}개, 계획 ${weeks.map(weekLabel).join("·")}를 불러왔어요.` +
+    `'${r.sheet}' 시트에서 설비 ${used}대, 품번 ${products}개, 납품계획 ${weeks.map(weekLabel).join("·")}를 불러왔어요.` +
+    (r.orderWeeks.length ? ` ${r.orderWeeks.map(weekLabel).join("·")}는 일일 칸이 없어 ORDER 열 수량을 썼어요.` : "") +
     (out.length ? ` ${out.map((m) => m.name).join(", ")}는 CAPA 계산에서 뺐어요 (설비 탭에서 다시 넣을 수 있어요).` : "")
   )
 }

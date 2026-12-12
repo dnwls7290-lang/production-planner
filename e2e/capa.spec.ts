@@ -13,6 +13,10 @@ async function planFixture() {
   ws.getCell('K5').value = 'MÃ SẢN PHẨM'
   ws.getCell('L5').value = 'TỒN KHO '
   ws.getCell('M5').value = 'MÃ THÀNH PHẨM'
+  // ORDER 열: 일일 칸이 없는 51주는 여기서 납품 수량을 가져옴
+  ws.getCell('N5').value = 'ORDER'
+  ws.getCell('O5').value = 'W50'
+  ws.getCell('P5').value = 'W51'
   // 1호기: L/R 동시생산 (C/T 병합)
   ws.getRow(6).values = [null, 'PAD L', 1, 120, 1, 360, 360]
   ws.getCell('K6').value = 'PAD-L'
@@ -26,6 +30,8 @@ async function planFixture() {
   ws.getRow(8).values = [null, 'COVER', 2, 60, 2, 'STOP', null, 1440, 1440]
   ws.getCell('K8').value = 'CV-1'
   ws.getCell('M8').value = 'FG-CV'
+  ws.getCell('O8').value = 9999 // 50주는 일일 칸이 있으니 무시
+  ws.getCell('P8').value = 1000
   // 15호기: 사출 CAPA 대상이 아님 → 계산에서 빠져야 함
   ws.getRow(9).values = [null, 'OTHER', 15, 50, 1, 864, 864]
   ws.getCell('K9').value = 'VS-1'
@@ -89,11 +95,12 @@ test('사출계획표 엑셀을 불러오면 설비·품번·주차별 수량이
   await page.goto('/')
   await expect(page.getByRole('button', { name: /엑셀 불러오기/ })).toBeEnabled()
   await page.getByTestId('excel-input').setInputFiles({ name: 'plan.xlsx', mimeType: XLSX, buffer })
-  await expect(page.getByRole('status')).toContainText('설비 2대, 품번 3개, 계획 49주·50주를 불러왔어요. 15호기는 CAPA 계산에서 뺐어요')
+  await expect(page.getByRole('status')).toContainText('설비 2대, 품번 3개, 납품계획 49주·50주·51주를 불러왔어요. 51주는 일일 칸이 없어 ORDER 열 수량을 썼어요. 15호기는 CAPA 계산에서 뺐어요')
 
   await expect(page.getByLabel('PAD-L 49주 수량')).toHaveValue('720')
   await expect(page.getByLabel('PAD-R 49주 수량')).toHaveValue('720')
   await expect(page.getByLabel('CV-1 50주 수량')).toHaveValue('2,880')
+  await expect(page.getByLabel('CV-1 51주 수량')).toHaveValue('1,000')
   await expect(page.getByLabel('PAD-L 현재고')).toHaveValue('120')
   await expect(page.getByLabel('VS-1 49주 수량')).toHaveCount(0)
 
@@ -106,9 +113,10 @@ test('사출계획표 엑셀을 불러오면 설비·품번·주차별 수량이
   // 1호기 49주: L은 재고 120이 있어 600개, R은 720개 → 동시생산이라 큰 쪽 720쇼트 × 120초 = 24h
   await expect(table.getByRole('row', { name: /1호기/ })).toContainText('24.0 / 168h')
   // 2호기: 50주 납품 2,880개를 49주에 미리 생산 → 2,880 ÷ 2캐비티 × 60초 = 24h
+  //        51주 ORDER 1,000개를 50주에 생산 → 1,000 ÷ 2 × 60초 = 8.3h
   const row2 = table.getByRole('row', { name: /2호기/ })
   await expect(row2.getByRole('cell').nth(1)).toContainText('24.0 / 168h')
-  await expect(row2.getByRole('cell').nth(2)).toContainText('0.0 / 168h')
+  await expect(row2.getByRole('cell').nth(2)).toContainText('8.3 / 168h')
   // 호기 옆 톤수 표시 (1·2호기 = 450T)
   await expect(table.getByRole('row', { name: /1호기/ })).toContainText('(450T)')
   await expect(table.getByRole('row', { name: /15호기/ })).toHaveCount(0)
