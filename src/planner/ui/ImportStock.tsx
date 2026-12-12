@@ -8,7 +8,10 @@ export interface StockMatch {
   /** 제품 id → 재고 */
   stock: Map<string, number>
   matched: { code: string; by: "code" | "fg"; stock: number }[]
+  /** 재고 파일에 없는 품번 */
   missing: string[]
+  /** 같은 완제품 코드를 여러 사출품이 같이 써서 재고를 나눌 수 없음 → 0으로 두고 직접 입력 */
+  manual: { code: string; fgCode: string }[]
 }
 
 /** 재고 파일의 품번을 제품에 맞춤: 사출 품번 → 없으면 완제품 코드 */
@@ -18,18 +21,24 @@ export function matchStock(data: PlannerData, sheet: string, rows: StockRow[]): 
   const stock = new Map<string, number>()
   const matched: StockMatch["matched"] = []
   const missing: string[] = []
+  const manual: StockMatch["manual"] = []
+  const fgUse = new Map<string, number>()
+  for (const p of data.products) if (p.fgCode) fgUse.set(matchKey(p.fgCode), (fgUse.get(matchKey(p.fgCode)) ?? 0) + 1)
   for (const p of data.products) {
     const k = matchKey(p.code)
     const fg = p.fgCode ? matchKey(p.fgCode) : ""
     if (byKey.has(k)) {
       stock.set(p.id, Math.max(0, byKey.get(k)!))
       matched.push({ code: p.code, by: "code", stock: byKey.get(k)! })
+    } else if (fg && byKey.has(fg) && (fgUse.get(fg) ?? 0) > 1) {
+      stock.set(p.id, 0)
+      manual.push({ code: p.code, fgCode: p.fgCode! })
     } else if (fg && byKey.has(fg)) {
       stock.set(p.id, Math.max(0, byKey.get(fg)!))
       matched.push({ code: p.code, by: "fg", stock: byKey.get(fg)! })
     } else missing.push(p.code)
   }
-  return { sheet, stock, matched, missing }
+  return { sheet, stock, matched, missing, manual }
 }
 
 /** 재고 파일(DAILY UPDATE STOCK) 불러오기 버튼 */

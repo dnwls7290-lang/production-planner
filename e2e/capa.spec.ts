@@ -25,6 +25,7 @@ async function planFixture() {
   // 2호기: 다음 주 계획 + 메모 칸
   ws.getRow(8).values = [null, 'COVER', 2, 60, 2, 'STOP', null, 1440, 1440]
   ws.getCell('K8').value = 'CV-1'
+  ws.getCell('M8').value = 'FG-CV'
   return Buffer.from(await wb.xlsx.writeBuffer())
 }
 
@@ -130,4 +131,26 @@ test('재고 파일을 불러오면 품번별 현재고가 들어간다', async 
   // 'CV 1'과 'CV-1'은 공백·하이픈을 무시하고 같은 품번으로 봄
   await expect(page.getByLabel('CV-1 현재고')).toHaveValue('500')
   await expect(page.getByLabel('PAD-R 현재고')).toHaveValue('77')
+})
+
+test('완제품 코드를 여러 품번이 같이 쓰면 재고를 0으로 두고 직접 입력하라고 알려준다', async ({ page }) => {
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('12.2026')
+  ws.getRow(6).values = ['No.', 'Code No.', 'Description', 'Unit', 'Location', 'Storage time', 'Customers', 'Opening Balance ', 'Total Import', 'Total Export', 'Stock']
+  ws.getRow(8).values = [1, 'FG-PAD-R', 'PAD R 완제품', 'PCS', null, null, 'A', 0, 0, 0, 77]
+  const stock = Buffer.from(await wb.xlsx.writeBuffer())
+  // PAD-R과 CV-1이 같은 완제품 코드를 쓰는 계획표
+  const plan = new ExcelJS.Workbook()
+  await plan.xlsx.load(await planFixture())
+  plan.worksheets[0].getCell('M8').value = 'FG-PAD-R'
+  const planBuf = Buffer.from(await plan.xlsx.writeBuffer())
+
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /엑셀 불러오기/ })).toBeEnabled()
+  await page.getByTestId('excel-input').setInputFiles({ name: 'plan.xlsx', mimeType: XLSX, buffer: planBuf })
+  await expect(page.getByRole('status')).toContainText('품번 3개')
+  await page.getByTestId('stock-input').setInputFiles({ name: 'stock.xlsx', mimeType: XLSX, buffer: stock })
+  await expect(page.getByRole('status')).toContainText('완제품 코드가 겹치는 2개는 0으로')
+  await expect(page.getByLabel('PAD-R 현재고')).toHaveValue('')
+  await expect(page.getByLabel('CV-1 현재고')).toHaveValue('')
 })

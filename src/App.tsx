@@ -60,8 +60,9 @@ export default function App() {
             setData((d) => ({ ...d, products: d.products.map((p) => (m.stock.has(p.id) ? { ...p, stock: m.stock.get(p.id) } : p)) }))
             const byFg = m.matched.filter((x) => x.by === "fg").length
             setNotice({
-              text: `재고 파일 '${m.sheet}' 시트에서 품번 ${m.matched.length}개의 현재고를 넣었어요${byFg ? ` (그중 ${byFg}개는 완제품 코드로 찾음)` : ""}.${m.missing.length ? ` ${m.missing.length}개는 재고 파일에 없어 그대로 뒀어요.` : ""}`,
+              text: `재고 파일 '${m.sheet}' 시트에서 품번 ${m.matched.length}개의 현재고를 넣었어요${byFg ? ` (그중 ${byFg}개는 완제품 코드로 찾음)` : ""}.${m.manual.length ? ` 완제품 코드가 겹치는 ${m.manual.length}개는 0으로 뒀으니 직접 입력해 주세요.` : ""}${m.missing.length ? ` ${m.missing.length}개는 재고 파일에 없어 그대로 뒀어요.` : ""}`,
               warnings: [
+                ...m.manual.map((x) => `직접 입력 필요 (완제품 코드 ${x.fgCode}를 여러 품번이 같이 씀): ${x.code}`),
                 ...m.missing.map((c) => `재고 파일에 없는 품번: ${c}`),
                 ...m.matched.filter((x) => x.by === "fg").map((x) => `${x.code}: 완제품 코드 재고 ${x.stock.toLocaleString("ko-KR")}개를 사용`),
               ],
