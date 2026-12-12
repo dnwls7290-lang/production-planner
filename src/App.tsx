@@ -9,6 +9,8 @@ import { PlanInput } from "@/planner/ui/PlanInput"
 import { MachinesTable, ProcessesTable, ProductsTable, SettingsForm } from "@/planner/ui/MasterTables"
 import { ImportExcel, applyImport, importSummary } from "@/planner/ui/ImportExcel"
 import { ImportStock } from "@/planner/ui/ImportStock"
+import { ImportDelivery } from "@/planner/ui/ImportDelivery"
+import { weekLabel } from "@/planner/weeks"
 import { TonnageSummary } from "@/planner/ui/SummaryTable"
 import { Button } from "@/planner/ui/fields"
 import { cn } from "@/lib/utils"
@@ -49,6 +51,22 @@ export default function App() {
             {byDelivery ? "납품수량 그대로 생산" : `${data.settings.leadWeeks ?? 1}주 앞 납품분 선행생산 + 안전재고`}
           </p>
         </motion.div>
+        <ImportDelivery
+          data={data}
+          onImport={(m) => {
+            setData((d) => ({ ...d, plan: m.plan, weeks: m.weeks }))
+            const linked = m.matched.length
+            setNotice({
+              text: `납품계획 '${m.sheet}'에서 ${weekLabel(m.weeks[0])}~${weekLabel(m.weeks[m.weeks.length - 1])} 납품수량을 품번 ${linked}개에 넣었어요 (C/T·캐비티·설비는 그대로).${m.unmatched.length ? ` 제품 목록에 없는 납품 품번 ${m.unmatched.length}개는 뺐어요.` : ""}`,
+              warnings: [
+                ...m.unmatched.map((u) => `제품 목록에 없음: ${u.code} ${u.name} (${u.qty.toLocaleString("ko-KR")}개) — 사출품이면 제품·금형 탭의 '납품 품번'에 적어 주세요`),
+                ...m.matched.filter((x) => x.by !== "code").map((x) => `${x.code} → ${x.products.join(", ")} (${x.by === "fg" ? "완제품 코드" : x.by === "alias" ? "납품 품번" : "품번 앞부분"}로 연결)`),
+                ...m.skipped.map((c) => `CAPA 계산에서 뺀 설비의 품번이라 건너뜀: ${c}`),
+              ],
+            })
+            setTab("plan")
+          }}
+        />
         <ImportExcel
           onImport={(r) => {
             const next = applyImport(data, r)

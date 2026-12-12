@@ -1,6 +1,7 @@
 import type { Machine, PlannerData, Process, Product } from "../types"
 import { newId } from "../store"
 import { weeklyHours } from "../calc"
+import { DEFAULT_DELIVERY_ALIAS } from "../plant"
 import { cn } from "@/lib/utils"
 import { Button, NumInput, TextInput, fmt, td, th } from "./fields"
 
@@ -150,6 +151,7 @@ export function ProductsTable({ data, setData }: { data: PlannerData; setData: S
             <tr>
               <th className={th}>품번</th>
               <th className={th}>품명</th>
+              <th className={th} title="납품계획 파일에 다른 품번으로 적혀 있으면 여기에 적어요">납품 품번</th>
               <th className={th}>기본 설비</th>
               <th className={th}>C/T(초)</th>
               <th className={th}>캐비티</th>
@@ -172,6 +174,15 @@ export function ProductsTable({ data, setData }: { data: PlannerData; setData: S
                 </td>
                 <td className={td}>
                   <TextInput value={p.name} onValue={(v) => set(p.id, { name: v })} className="w-44" />
+                </td>
+                <td className={td}>
+                  <TextInput
+                    value={p.deliveryCode ?? DEFAULT_DELIVERY_ALIAS[p.code.replace(/#\d+$/, "")] ?? ""}
+                    onValue={(v) => set(p.id, { deliveryCode: v })}
+                    placeholder={p.fgCode && p.fgCode !== p.code ? p.fgCode : "같음"}
+                    className="w-40"
+                    aria-label={`${p.code} 납품 품번`}
+                  />
                 </td>
                 <td className={td}>
                   <select value={p.machineId} onChange={(e) => set(p.id, { machineId: e.target.value })} className="h-8 rounded-md border bg-background px-1">

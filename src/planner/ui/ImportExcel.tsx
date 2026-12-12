@@ -48,8 +48,8 @@ export function ImportExcel({ onImport }: { onImport: (r: ImportResult) => void 
           }
         }}
       />
-      <Button onClick={() => input.current?.click()} disabled={busy}>
-        {busy ? "읽는 중…" : "📂 사출계획표 엑셀 불러오기"}
+      <Button variant="outline" onClick={() => input.current?.click()} disabled={busy}>
+        {busy ? "읽는 중…" : "📂 사출계획표(기준정보) 불러오기"}
       </Button>
       {sheets.length > 1 && (
         <div className="absolute right-0 z-30 mt-2 w-64 rounded-lg border bg-background p-3 shadow-lg">
@@ -83,6 +83,7 @@ export function applyImport(d: PlannerData, r: ImportResult): PlannerData {
       ...p,
       routing: oldProducts.get(p.code)?.routing ?? [],
       safetyStock: oldProducts.get(p.code)?.safetyStock,
+      deliveryCode: oldProducts.get(p.code)?.deliveryCode,
     })),
     plan: r.plan,
     weeks: [...new Set(r.plan.map((x) => x.week))].sort(),

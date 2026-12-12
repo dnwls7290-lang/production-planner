@@ -31,3 +31,15 @@ export const withDefaultTonnage = (machines: Machine[]): Machine[] =>
       excluded: m.excluded ?? !known,
     }
   })
+
+/**
+ * 납품계획 파일에서 품번이 다르게 적힌 경우의 기본 연결 (사출 품번 → 납품계획 품번)
+ * 제품·금형 탭의 '납품 품번' 칸에 적으면 그 값이 우선
+ */
+export const DEFAULT_DELIVERY_ALIAS: Record<string, string> = {
+  OPPWIN0001331: "OPPWWIN0001331BK",
+  OPPWIN0001330: "OPPWWIN0001330WW",
+  "OPPW016498-R000-WW": "OPPWIN00016498-WW",
+  "OPPW016498-R000-BK": "OPPWIN00016498-BK",
+  "DJ66-00921A": "DJ97-03149A",
+}

@@ -93,7 +93,7 @@ test('선행생산 + 안전재고 기준: 다음 주 납품분과 안전재고�
 test('사출계획표 엑셀을 불러오면 설비·품번·주차별 수량이 들어온다', async ({ page }) => {
   const buffer = await planFixture()
   await page.goto('/')
-  await expect(page.getByRole('button', { name: /엑셀 불러오기/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /사출계획표/ })).toBeEnabled()
   await page.getByTestId('excel-input').setInputFiles({ name: 'plan.xlsx', mimeType: XLSX, buffer })
   await expect(page.getByRole('status')).toContainText('설비 2대, 품번 3개, 납품계획 49주·50주·51주를 불러왔어요. 51주는 일일 칸이 없어 ORDER 열 수량을 썼어요. 15호기는 CAPA 계산에서 뺐어요')
 
@@ -140,7 +140,7 @@ test('재고 파일을 불러오면 품번별 현재고가 들어간다', async 
   const stock = Buffer.from(await wb.xlsx.writeBuffer())
 
   await page.goto('/')
-  await expect(page.getByRole('button', { name: /엑셀 불러오기/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /사출계획표/ })).toBeEnabled()
   await page.getByTestId('excel-input').setInputFiles({ name: 'plan.xlsx', mimeType: XLSX, buffer: await planFixture() })
   await expect(page.getByRole('status')).toContainText('품번 3개')
 
@@ -167,11 +167,45 @@ test('완제품 코드를 여러 품번이 같이 쓰면 재고를 0으로 두�
   const planBuf = Buffer.from(await plan.xlsx.writeBuffer())
 
   await page.goto('/')
-  await expect(page.getByRole('button', { name: /엑셀 불러오기/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /사출계획표/ })).toBeEnabled()
   await page.getByTestId('excel-input').setInputFiles({ name: 'plan.xlsx', mimeType: XLSX, buffer: planBuf })
   await expect(page.getByRole('status')).toContainText('품번 3개')
   await page.getByTestId('stock-input').setInputFiles({ name: 'stock.xlsx', mimeType: XLSX, buffer: stock })
   await expect(page.getByRole('status')).toContainText('완제품 코드가 겹치는 2개는 0으로')
   await expect(page.getByLabel('PAD-R 현재고')).toHaveValue('')
   await expect(page.getByLabel('CV-1 현재고')).toHaveValue('')
+})
+
+test('납품계획 엑셀을 불러오면 C/T·캐비티는 그대로 두고 주차별 납품수량만 바뀐다', async ({ page }) => {
+  // LỊCH GIAO HÀNG 양식: MÃ HÀNG + 날짜별 납품수량
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('PLAN')
+  ws.getCell('B1').value = 'LỊCH GIAO HÀNG'
+  ws.getRow(9).values = [null, 'TÊN KHÁCH HÀNG', 'STT', 'MÃ HÀNG', 'TÊN HÀNG', 'TỒN KHO', 'ĐƠN HÀNG', 'NỢ ĐƠN', 'MON', 'MON', 'MON']
+  ws.getCell('I10').value = new Date(Date.UTC(2026, 11, 14)) // 51주
+  ws.getCell('J10').value = new Date(Date.UTC(2026, 11, 21)) // 52주
+  ws.getCell('K9').value = '20/1/2027' // 2027년 3주
+  ws.getRow(11).values = [null, 'A', 1, 'PAD-L', 'PAD L', 0, 0, 0, 100, 200]
+  ws.getRow(12).values = [null, null, 2, 'FG-PAD-R', 'PAD R 완제품', 0, 0, 0, 50, null, 70]
+  ws.getRow(13).values = [null, null, 3, 'ZZZ-999', '사출품 아님', 0, 0, 0, 10]
+  const delivery = Buffer.from(await wb.xlsx.writeBuffer())
+
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /사출계획표/ })).toBeEnabled()
+  await page.getByTestId('excel-input').setInputFiles({ name: 'plan.xlsx', mimeType: XLSX, buffer: await planFixture() })
+  await expect(page.getByRole('status')).toContainText('품번 3개')
+
+  await page.getByTestId('delivery-input').setInputFiles({ name: 'delivery.xlsx', mimeType: XLSX, buffer: delivery })
+  await expect(page.getByRole('status')).toContainText('51주~3주 납품수량을 품번 2개에 넣었어요')
+  await expect(page.getByRole('status')).toContainText('제품 목록에 없는 납품 품번 1개')
+
+  await expect(page.getByLabel('PAD-L 51주 수량')).toHaveValue('100')
+  await expect(page.getByLabel('PAD-L 52주 수량')).toHaveValue('200')
+  // 완제품 코드로 연결
+  await expect(page.getByLabel('PAD-R 51주 수량')).toHaveValue('50')
+  await expect(page.getByLabel('PAD-R 3주 수량')).toHaveValue('70')
+  // 예전 사출계획표 수량(49·50주)은 납품계획으로 바뀜
+  await expect(page.getByLabel('CV-1 50주 수량')).toHaveCount(0)
+  // C/T·캐비티는 그대로
+  await expect(page.getByRole('row', { name: /PAD-L/ })).toContainText('120')
 })
