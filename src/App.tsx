@@ -8,6 +8,7 @@ import { LoadBars, LoadMatrix } from "@/planner/ui/LoadView"
 import { PlanInput } from "@/planner/ui/PlanInput"
 import { MachinesTable, ProcessesTable, ProductsTable, SettingsForm } from "@/planner/ui/MasterTables"
 import { ImportExcel, applyImport, importSummary } from "@/planner/ui/ImportExcel"
+import { ImportStock } from "@/planner/ui/ImportStock"
 import { Button } from "@/planner/ui/fields"
 import { cn } from "@/lib/utils"
 
@@ -50,6 +51,21 @@ export default function App() {
           onImport={(r) => {
             setData((d) => applyImport(d, r))
             setNotice({ text: importSummary(r), warnings: r.warnings })
+            setTab("plan")
+          }}
+        />
+        <ImportStock
+          data={data}
+          onImport={(m) => {
+            setData((d) => ({ ...d, products: d.products.map((p) => (m.stock.has(p.id) ? { ...p, stock: m.stock.get(p.id) } : p)) }))
+            const byFg = m.matched.filter((x) => x.by === "fg").length
+            setNotice({
+              text: `재고 파일 '${m.sheet}' 시트에서 품번 ${m.matched.length}개의 현재고를 넣었어요${byFg ? ` (그중 ${byFg}개는 완제품 코드로 찾음)` : ""}.${m.missing.length ? ` ${m.missing.length}개는 재고 파일에 없어 그대로 뒀어요.` : ""}`,
+              warnings: [
+                ...m.missing.map((c) => `재고 파일에 없는 품번: ${c}`),
+                ...m.matched.filter((x) => x.by === "fg").map((x) => `${x.code}: 완제품 코드 재고 ${x.stock.toLocaleString("ko-KR")}개를 사용`),
+              ],
+            })
             setTab("plan")
           }}
         />

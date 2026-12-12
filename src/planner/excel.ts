@@ -88,6 +88,16 @@ export function readPlanSheet(ws: Worksheet): ImportResult {
   }
   if (!headerRow) throw new Error("머리글(설비 / C/T 열)을 찾지 못했어요")
 
+  // 완제품 코드(MÃ THÀNH PHẨM)는 2단 머리글 아래쪽에 있는 경우가 많음
+  let fgCol = 0
+  for (let r = headerRow; r <= headerRow + 2 && !fgCol; r++)
+    for (let c = 1; c <= colCount; c++) {
+      if (["MÃ THÀNH PHẨM", "완제품 코드", "완제품"].includes(norm(cellValue(ws.getCell(r, c))))) {
+        fgCol = c
+        break
+      }
+    }
+
   // 계획 열: 주간/야간 칸. 머리글 행 또는 바로 아래 행에 있을 수 있음
   const shiftCols: { c: number; date: Date }[] = []
   for (const shiftRow of [headerRow, headerRow + 1]) {
@@ -163,6 +173,7 @@ export function readPlanSheet(ws: Worksheet): ImportResult {
       cavity: cavity || 1,
       machineId,
       workers,
+      fgCode: fgCol ? String(cellValue(ws.getCell(r, fgCol)) ?? "").replace(/\s+/g, "") || undefined : undefined,
       stock: Math.max(0, num(get("stock") ? cellValue(get("stock")!) : null) ?? 0),
       sharedWith: shared && prevProduct ? (prevProduct.sharedWith ?? prevProduct.code) : undefined,
       routing: [],

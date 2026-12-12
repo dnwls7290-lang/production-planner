@@ -25,6 +25,8 @@ export interface Product {
   cavity: number
   /** 기본 사용 설비 */
   machineId: string
+  /** 완제품 코드 (재고 파일에 사출 품번이 없을 때 이 코드로 찾음) */
+  fgCode?: string
   /** 현재고 (계산 시작 주차 시작 시점) */
   stock?: number
   /** 안전재고 — 매주 말 이만큼은 남아 있도록 생산 */

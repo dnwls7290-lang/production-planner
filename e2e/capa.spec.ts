@@ -2,6 +2,34 @@ import { expect, test } from '@playwright/test'
 import ExcelJS from 'exceljs'
 import { upcomingWeeks } from '../src/planner/weeks'
 
+async function planFixture() {
+  // 실제 계획표와 같은 모양의 작은 예시 파일을 만든다
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('05.12')
+  ws.getCell('A1').value = 'KẾ HOẠCH MÁY NHỰA'
+  ws.getCell('F4').value = new Date(Date.UTC(2026, 10, 30))
+  ws.getCell('H4').value = new Date(Date.UTC(2026, 11, 7))
+  ws.getRow(5).values = ['TÊN KHÁCH HÀNG', 'TÊN HÀNG', 'MÁY', 'C/T', 'CAVITY', 'NGÀY', 'ĐÊM', 'NGÀY', 'ĐÊM']
+  ws.getCell('K5').value = 'MÃ SẢN PHẨM'
+  ws.getCell('L5').value = 'TỒN KHO '
+  ws.getCell('M5').value = 'MÃ THÀNH PHẨM'
+  // 1호기: L/R 동시생산 (C/T 병합)
+  ws.getRow(6).values = [null, 'PAD L', 1, 120, 1, 360, 360]
+  ws.getCell('K6').value = 'PAD-L'
+  ws.getCell('L6').value = 120
+  ws.getRow(7).values = [null, 'PAD R', null, null, 1, 360, 360]
+  ws.getCell('K7').value = 'PAD-R'
+  ws.getCell('M7').value = 'FG-PAD-R'
+  ws.mergeCells('C6:C7')
+  ws.mergeCells('D6:D7')
+  // 2호기: 다음 주 계획 + 메모 칸
+  ws.getRow(8).values = [null, 'COVER', 2, 60, 2, 'STOP', null, 1440, 1440]
+  ws.getCell('K8').value = 'CV-1'
+  return Buffer.from(await wb.xlsx.writeBuffer())
+}
+
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.clear())
 })
@@ -53,35 +81,10 @@ test('선행생산 + 안전재고 기준: 다음 주 납품분과 안전재고�
 })
 
 test('사출계획표 엑셀을 불러오면 설비·품번·주차별 수량이 들어온다', async ({ page }) => {
-  // 실제 계획표와 같은 모양의 작은 예시 파일을 만든다
-  const wb = new ExcelJS.Workbook()
-  const ws = wb.addWorksheet('05.12')
-  ws.getCell('A1').value = 'KẾ HOẠCH MÁY NHỰA'
-  ws.getCell('F4').value = new Date(Date.UTC(2026, 10, 30))
-  ws.getCell('H4').value = new Date(Date.UTC(2026, 11, 7))
-  ws.getRow(5).values = ['TÊN KHÁCH HÀNG', 'TÊN HÀNG', 'MÁY', 'C/T', 'CAVITY', 'NGÀY', 'ĐÊM', 'NGÀY', 'ĐÊM']
-  ws.getCell('K5').value = 'MÃ SẢN PHẨM'
-  ws.getCell('L5').value = 'TỒN KHO '
-  // 1호기: L/R 동시생산 (C/T 병합)
-  ws.getRow(6).values = [null, 'PAD L', 1, 120, 1, 360, 360]
-  ws.getCell('K6').value = 'PAD-L'
-  ws.getCell('L6').value = 120
-  ws.getRow(7).values = [null, 'PAD R', null, null, 1, 360, 360]
-  ws.getCell('K7').value = 'PAD-R'
-  ws.mergeCells('C6:C7')
-  ws.mergeCells('D6:D7')
-  // 2호기: 다음 주 계획 + 메모 칸
-  ws.getRow(8).values = [null, 'COVER', 2, 60, 2, 'STOP', null, 1440, 1440]
-  ws.getCell('K8').value = 'CV-1'
-  const buffer = Buffer.from(await wb.xlsx.writeBuffer())
-
+  const buffer = await planFixture()
   await page.goto('/')
   await expect(page.getByRole('button', { name: /엑셀 불러오기/ })).toBeEnabled()
-  await page.getByTestId('excel-input').setInputFiles({
-    name: 'plan.xlsx',
-    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer,
-  })
+  await page.getByTestId('excel-input').setInputFiles({ name: 'plan.xlsx', mimeType: XLSX, buffer })
   await expect(page.getByRole('status')).toContainText('설비 2대, 품번 3개, 계획 49주·50주')
 
   await expect(page.getByLabel('PAD-L 49주 수량')).toHaveValue('720')
@@ -99,4 +102,32 @@ test('사출계획표 엑셀을 불러오면 설비·품번·주차별 수량이
   const row2 = table.getByRole('row', { name: /2호기/ })
   await expect(row2.getByRole('cell').nth(1)).toContainText('24.0 / 168h')
   await expect(row2.getByRole('cell').nth(2)).toContainText('0.0 / 168h')
+})
+
+test('재고 파일을 불러오면 품번별 현재고가 들어간다', async ({ page }) => {
+  // DAILY UPDATE STOCK 양식: 월별 시트, Code No. / Stock 열
+  const wb = new ExcelJS.Workbook()
+  for (const [name, padL, cv] of [['11.2026', 10, 20], ['12.2026', 300, 500]] as const) {
+    const ws = wb.addWorksheet(name)
+    ws.getCell('A1').value = 'DAILY UPDATE STOCK CARGO'
+    ws.getRow(6).values = ['No.', 'Code No.', 'Description', 'Unit', 'Location', 'Storage time', 'Customers', 'Opening Balance ', 'Total Import', 'Total Export', 'Stock']
+    ws.getRow(8).values = [1, 'PAD-L', 'PAD L', 'PCS', null, null, 'A', 0, 0, 0, padL]
+    ws.getRow(9).values = [2, 'CV 1', 'COVER', 'PCS', null, null, 'A', 0, 0, 0, cv]
+    ws.getRow(10).values = [3, 'FG-PAD-R', 'PAD R 완제품', 'PCS', null, null, 'A', 0, 0, 0, 77]
+  }
+  const stock = Buffer.from(await wb.xlsx.writeBuffer())
+
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /엑셀 불러오기/ })).toBeEnabled()
+  await page.getByTestId('excel-input').setInputFiles({ name: 'plan.xlsx', mimeType: XLSX, buffer: await planFixture() })
+  await expect(page.getByRole('status')).toContainText('품번 3개')
+
+  await page.getByTestId('stock-input').setInputFiles({ name: 'stock.xlsx', mimeType: XLSX, buffer: stock })
+  await page.getByRole('button', { name: '12.2026' }).click()
+  await expect(page.getByRole('status')).toContainText("'12.2026' 시트에서 품번 3개의 현재고")
+  await expect(page.getByRole('status')).toContainText('1개는 완제품 코드로 찾음')
+  await expect(page.getByLabel('PAD-L 현재고')).toHaveValue('300')
+  // 'CV 1'과 'CV-1'은 공백·하이픈을 무시하고 같은 품번으로 봄
+  await expect(page.getByLabel('CV-1 현재고')).toHaveValue('500')
+  await expect(page.getByLabel('PAD-R 현재고')).toHaveValue('77')
 })
