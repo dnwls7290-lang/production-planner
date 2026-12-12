@@ -108,8 +108,9 @@ test('사출계획표 엑셀을 불러오면 설비·품번·주차별 수량이
   await page.getByLabel('기본 가동률').fill('100')
   await page.getByRole('button', { name: /주간 CAPA 결과/ }).click()
   const table = page.getByRole('table').nth(1)
-  // 톤수별 평균: 450T 2대, 49주 (24h + 24h) ÷ 2 = 24h
-  await expect(page.getByRole('table').first().getByRole('row', { name: /450T/ })).toContainText('24.0 / 168h')
+  // 톤수별 요약: 450T 2대, 49주 (24h + 24h) ÷ (168h × 2) = 14%
+  await expect(page.getByTestId('tonnage-summary').getByRole('row', { name: /450T/ })).toContainText('2대')
+  await expect(page.getByTestId('tonnage-summary').getByRole('row', { name: /450T/ }).getByRole('cell').nth(2)).toHaveText('14%')
   // 1호기 49주: L은 재고 120이 있어 600개, R은 720개 → 동시생산이라 큰 쪽 720쇼트 × 120초 = 24h
   await expect(table.getByRole('row', { name: /1호기/ })).toContainText('24.0 / 168h')
   // 2호기: 50주 납품 2,880개를 49주에 미리 생산 → 2,880 ÷ 2캐비티 × 60초 = 24h

@@ -9,6 +9,7 @@ import { PlanInput } from "@/planner/ui/PlanInput"
 import { MachinesTable, ProcessesTable, ProductsTable, SettingsForm } from "@/planner/ui/MasterTables"
 import { ImportExcel, applyImport, importSummary } from "@/planner/ui/ImportExcel"
 import { ImportStock } from "@/planner/ui/ImportStock"
+import { TonnageSummary } from "@/planner/ui/SummaryTable"
 import { Button } from "@/planner/ui/fields"
 import { cn } from "@/lib/utils"
 
@@ -127,6 +128,7 @@ export default function App() {
 
       {tab === "result" && (
         <div className="grid gap-5">
+          <TonnageSummary tonnage={tonnage} machines={machines} efficiency={data.settings.efficiency} />
           <div className="grid gap-5 lg:grid-cols-2">
             <LoadBars table={machines} title="설비별 부하 vs CAPA" />
             <div className="grid content-start gap-5">
@@ -134,7 +136,6 @@ export default function App() {
               <LoadBars table={processes} title="공정별 부하 vs CAPA" />
             </div>
           </div>
-          <LoadMatrix table={tonnage} title="톤수별 평균 부하율 (설비 1대 평균 필요시간 / CAPA)" unit="톤수" totalRow={false} />
           <LoadMatrix table={machines} title="설비별 주간 부하율" unit="설비" />
           <LoadMatrix table={processes} title="공정별 주간 부하율" unit="공정" />
         </div>
