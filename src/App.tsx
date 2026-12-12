@@ -1,6 +1,7 @@
 import { motion } from "motion/react"
 import { useMemo, useState } from "react"
 import { machineLoad, processLoad, weeklyHours } from "@/planner/calc"
+import { productionPlan, productionRows } from "@/planner/production"
 import { usePlannerData } from "@/planner/store"
 import { upcomingWeeks } from "@/planner/weeks"
 import { LoadBars, LoadMatrix } from "@/planner/ui/LoadView"
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils"
 
 const TABS = [
   { id: "result", label: "주간 CAPA 결과" },
-  { id: "plan", label: "생산계획 입력" },
+  { id: "plan", label: "납품계획 입력" },
   { id: "products", label: "제품·금형" },
   { id: "machines", label: "설비" },
   { id: "processes", label: "공정" },
@@ -28,8 +29,11 @@ export default function App() {
 
   const weeks = data.weeks?.length ? data.weeks : upcomingWeeks(4)
   const setWeeks = (w: string[]) => setData((d) => ({ ...d, weeks: w }))
-  const machines = useMemo(() => machineLoad(data, weeks), [data, weeks])
-  const processes = useMemo(() => processLoad(data, weeks), [data, weeks])
+  const prodPlan = useMemo(() => productionPlan(data, weeks), [data, weeks])
+  const qtyRows = useMemo(() => productionRows(data, prodPlan), [data, prodPlan])
+  const machines = useMemo(() => machineLoad(data, weeks, qtyRows), [data, weeks, qtyRows])
+  const processes = useMemo(() => processLoad(data, weeks, qtyRows), [data, weeks, qtyRows])
+  const byDelivery = data.settings.basis === "delivery"
   const over = machines.rows.filter((r) => weeks.some((w) => r.cells[w].rate > 1)).length
 
   return (
@@ -38,7 +42,8 @@ export default function App() {
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mr-auto">
           <h1 className="text-2xl font-semibold">사출 주간 CAPA 계산기</h1>
           <p className="text-sm text-muted-foreground">
-            생산계획을 넣으면 설비·공정별 주간 부하율이 자동 계산돼요 · 주간 근무 {weeklyHours(data.settings)}h, 가동률 {data.settings.efficiency}%
+            납품계획을 넣으면 설비·공정별 주간 부하율이 자동 계산돼요 · 주간 근무 {weeklyHours(data.settings)}h, 가동률 {data.settings.efficiency}% ·{" "}
+            {byDelivery ? "납품수량 그대로 생산" : `${data.settings.leadWeeks ?? 1}주 앞 납품분 선행생산 + 안전재고`}
           </p>
         </motion.div>
         <ImportExcel
@@ -111,7 +116,7 @@ export default function App() {
           <LoadMatrix table={processes} title="공정별 주간 부하율" unit="공정" />
         </div>
       )}
-      {tab === "plan" && <PlanInput data={data} setData={setData} weeks={weeks} setWeeks={setWeeks} />}
+      {tab === "plan" && <PlanInput data={data} setData={setData} weeks={weeks} setWeeks={setWeeks} prodPlan={prodPlan} />}
       {tab === "products" && <ProductsTable data={data} setData={setData} />}
       {tab === "machines" && <MachinesTable data={data} setData={setData} />}
       {tab === "processes" && <ProcessesTable data={data} setData={setData} />}

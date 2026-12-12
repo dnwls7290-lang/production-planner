@@ -78,7 +78,11 @@ export function applyImport(d: PlannerData, r: ImportResult): PlannerData {
   return {
     ...d,
     machines: r.machines.map((m) => ({ ...m, tonnage: old.get(m.name)?.tonnage ?? 0, efficiency: old.get(m.name)?.efficiency })),
-    products: r.products.map((p) => ({ ...p, routing: oldProducts.get(p.code)?.routing ?? [] })),
+    products: r.products.map((p) => ({
+      ...p,
+      routing: oldProducts.get(p.code)?.routing ?? [],
+      safetyStock: oldProducts.get(p.code)?.safetyStock,
+    })),
     plan: r.plan,
     weeks: [...new Set(r.plan.map((x) => x.week))].sort(),
     processes: d.isSample ? [] : d.processes,

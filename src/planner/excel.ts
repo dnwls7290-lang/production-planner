@@ -41,6 +41,7 @@ const HEADERS = {
   cycle: ["C/T", "CT", "사이클타임", "사이클"],
   cavity: ["CAVITY", "캐비티", "CAV"],
   code: ["MÃ SẢN PHẨM", "품번"],
+  stock: ["TỒN KHO", "재고", "현재고"],
 }
 const DAY = ["NGÀY", "주간", "DAY"]
 const NIGHT = ["ĐÊM", "야간", "NIGHT"]
@@ -162,6 +163,7 @@ export function readPlanSheet(ws: Worksheet): ImportResult {
       cavity: cavity || 1,
       machineId,
       workers,
+      stock: Math.max(0, num(get("stock") ? cellValue(get("stock")!) : null) ?? 0),
       sharedWith: shared && prevProduct ? (prevProduct.sharedWith ?? prevProduct.code) : undefined,
       routing: [],
     }

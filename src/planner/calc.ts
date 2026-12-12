@@ -1,5 +1,8 @@
 import type { PlannerData } from "./types"
 
+/** CAPA 계산에 들어가는 주차별 생산 수량 */
+export type QtyRow = { productId: string; week: string; qty: number; machineId?: string }
+
 export interface LoadCell {
   /** 필요시간(h) */
   load: number
@@ -28,7 +31,7 @@ export function weeklyHours(s: PlannerData["settings"]): number {
  * 필요시간 = 수량 ÷ 캐비티 × 사이클타임 ÷ 3600 (같은 금형 동시생산 품번은 한 번만)
  * CAPA    = 주간 근무시간 × 가동률
  */
-export function machineLoad(data: PlannerData, weeks: string[]): LoadTable {
+export function machineLoad(data: PlannerData, weeks: string[], qtyRows: QtyRow[] = data.plan): LoadTable {
   const hours = weeklyHours(data.settings)
   const products = new Map(data.products.map((p) => [p.id, p]))
   const byCode = new Map(data.products.map((p) => [p.code, p]))
@@ -42,7 +45,7 @@ export function machineLoad(data: PlannerData, weeks: string[]): LoadTable {
         // 같은 금형(동시생산) 품번끼리는 필요한 쇼트 수 중 큰 값만 계산
         const shots = new Map<string, { shots: number; cycleSec: number }>()
         let qty = 0
-        for (const r of data.plan) {
+        for (const r of qtyRows) {
           if (r.week !== w) continue
           const p = products.get(r.productId)
           if (!p) continue
@@ -67,7 +70,7 @@ export function machineLoad(data: PlannerData, weeks: string[]): LoadTable {
  * 필요시간 = 수량 × 개당 작업시간 ÷ 3600
  * CAPA    = 주간 근무시간 × 가동률 × 라인(작업자) 수
  */
-export function processLoad(data: PlannerData, weeks: string[]): LoadTable {
+export function processLoad(data: PlannerData, weeks: string[], qtyRows: QtyRow[] = data.plan): LoadTable {
   const hours = weeklyHours(data.settings)
   const eff = data.settings.efficiency / 100
   const products = new Map(data.products.map((p) => [p.id, p]))
@@ -79,7 +82,7 @@ export function processLoad(data: PlannerData, weeks: string[]): LoadTable {
       for (const w of weeks) {
         let load = 0
         let qty = 0
-        for (const r of data.plan) {
+        for (const r of qtyRows) {
           if (r.week !== w) continue
           const step = products.get(r.productId)?.routing.find((x) => x.processId === proc.id)
           if (!step) continue

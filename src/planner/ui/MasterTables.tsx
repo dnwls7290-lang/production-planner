@@ -150,6 +150,8 @@ export function ProductsTable({ data, setData }: { data: PlannerData; setData: S
               <th className={th}>C/T(초)</th>
               <th className={th}>캐비티</th>
               <th className={th}>인원</th>
+              <th className={th}>현재고</th>
+              <th className={th}>안전재고</th>
               {data.processes.map((p) => (
                 <th key={p.id} className={th}>
                   {p.name}(초/개)
@@ -191,6 +193,12 @@ export function ProductsTable({ data, setData }: { data: PlannerData; setData: S
                 <td className={td}>
                   <NumInput value={p.workers} onValue={(v) => set(p.id, { workers: v })} className="w-16" />
                 </td>
+                <td className={td}>
+                  <NumInput value={p.stock || undefined} onValue={(v) => set(p.id, { stock: v })} placeholder="0" className="w-24" />
+                </td>
+                <td className={td}>
+                  <NumInput value={p.safetyStock || undefined} onValue={(v) => set(p.id, { safetyStock: v })} placeholder="0" className="w-24" />
+                </td>
                 {data.processes.map((proc) => (
                   <td key={proc.id} className={td}>
                     <NumInput
@@ -221,12 +229,12 @@ export function ProductsTable({ data, setData }: { data: PlannerData; setData: S
 export function SettingsForm({ data, setData }: { data: PlannerData; setData: SetData }) {
   const s = data.settings
   const set = (p: Partial<PlannerData["settings"]>) => setData((d) => ({ ...d, settings: { ...d.settings, ...p } }))
-  const field = (label: string, key: keyof typeof s, unit: string) => (
+  const field = (label: string, key: "daysPerWeek" | "shiftsPerDay" | "hoursPerShift" | "efficiency" | "leadWeeks", unit: string) => (
     <label className="flex items-center justify-between gap-4 py-2">
       <span>{label}</span>
       <span className="flex items-center gap-2">
-        <NumInput value={s[key]} onValue={(v) => set({ [key]: v })} aria-label={label} />
-        <span className="w-6 text-sm text-muted-foreground">{unit}</span>
+        <NumInput value={s[key] ?? (key === "leadWeeks" ? 1 : 0)} onValue={(v) => set({ [key]: v })} aria-label={label} />
+        <span className="w-8 text-sm whitespace-nowrap text-muted-foreground">{unit}</span>
       </span>
     </label>
   )
@@ -238,6 +246,26 @@ export function SettingsForm({ data, setData }: { data: PlannerData; setData: Se
         {field("하루 교대 수", "shiftsPerDay", "교대")}
         {field("교대당 근무시간", "hoursPerShift", "시간")}
         {field("기본 가동률", "efficiency", "%")}
+      </div>
+      <h2 className="mt-6 mb-2 font-semibold">생산 필요량 계산 기준</h2>
+      <div className="space-y-2 text-sm">
+        <label className="flex items-start gap-2">
+          <input type="radio" name="basis" className="mt-1" checked={s.basis !== "delivery"} onChange={() => set({ basis: "production" })} />
+          <span>
+            <b>선행생산 + 안전재고</b> (추천)
+            <br />
+            <span className="text-muted-foreground">이번 주 생산 = 다음 N주 납품 + 안전재고 − 예상 재고. 납품 전에 미리 만들어 두는 방식이에요.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="radio" name="basis" className="mt-1" checked={s.basis === "delivery"} onChange={() => set({ basis: "delivery" })} />
+          <span>
+            <b>납품수량 그대로</b>
+            <br />
+            <span className="text-muted-foreground">납품하는 주에 그 수량만큼 생산한다고 보고 계산해요.</span>
+          </span>
+        </label>
+        {s.basis !== "delivery" && <div className="divide-y">{field("몇 주 앞 납품분을 미리 생산", "leadWeeks", "주")}</div>}
       </div>
       <p className="mt-3 rounded-md bg-muted p-3 text-sm">
         주간 근무시간 <b>{fmt(weeklyHours(s))}h</b> × 가동률 {s.efficiency}% = 설비 1대 주간 CAPA <b>{fmt((weeklyHours(s) * s.efficiency) / 100, 1)}h</b>

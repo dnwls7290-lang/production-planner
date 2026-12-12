@@ -16,9 +16,9 @@ export function sampleData(): PlannerData {
     { id: "p3", name: "포장", stations: 1 },
   ]
   const products = [
-    { id: "a", code: "AB-1001", name: "커버 상", cycleSec: 32, cavity: 2, machineId: "m1", routing: [{ processId: "p2", secPerPcs: 6 }, { processId: "p3", secPerPcs: 4 }] },
+    { id: "a", code: "AB-1001", name: "커버 상", cycleSec: 32, cavity: 2, stock: 8000, safetyStock: 3000, machineId: "m1", routing: [{ processId: "p2", secPerPcs: 6 }, { processId: "p3", secPerPcs: 4 }] },
     { id: "b", code: "AB-1002", name: "커버 하", cycleSec: 35, cavity: 2, machineId: "m2", routing: [{ processId: "p1", secPerPcs: 18 }, { processId: "p2", secPerPcs: 6 }, { processId: "p3", secPerPcs: 4 }] },
-    { id: "c", code: "HS-2001", name: "하우징", cycleSec: 48, cavity: 1, machineId: "m3", routing: [{ processId: "p1", secPerPcs: 25 }, { processId: "p2", secPerPcs: 10 }, { processId: "p3", secPerPcs: 5 }] },
+    { id: "c", code: "HS-2001", name: "하우징", cycleSec: 48, cavity: 1, stock: 3000, safetyStock: 1000, machineId: "m3", routing: [{ processId: "p1", secPerPcs: 25 }, { processId: "p2", secPerPcs: 10 }, { processId: "p3", secPerPcs: 5 }] },
     { id: "d", code: "BR-3001", name: "브라켓", cycleSec: 28, cavity: 4, machineId: "m2", routing: [{ processId: "p2", secPerPcs: 3 }, { processId: "p3", secPerPcs: 2 }] },
     { id: "e", code: "PN-4001", name: "대형 패널", cycleSec: 65, cavity: 1, machineId: "m4", routing: [{ processId: "p1", secPerPcs: 30 }, { processId: "p2", secPerPcs: 12 }, { processId: "p3", secPerPcs: 8 }] },
   ]
@@ -33,7 +33,7 @@ export function sampleData(): PlannerData {
     processes,
     products,
     plan: rows.map(([week, productId, qty], i) => ({ id: `r${i}`, week, productId, qty })),
-    settings: { daysPerWeek: 7, shiftsPerDay: 2, hoursPerShift: 12, efficiency: 85 },
+    settings: { daysPerWeek: 7, shiftsPerDay: 2, hoursPerShift: 12, efficiency: 85, basis: "production", leadWeeks: 1 },
     weeks: [w1, w2, w3, w4],
     isSample: true,
   }

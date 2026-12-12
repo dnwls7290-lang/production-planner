@@ -25,6 +25,10 @@ export interface Product {
   cavity: number
   /** 기본 사용 설비 */
   machineId: string
+  /** 현재고 (계산 시작 주차 시작 시점) */
+  stock?: number
+  /** 안전재고 — 매주 말 이만큼은 남아 있도록 생산 */
+  safetyStock?: number
   /** 설비 투입 인원 */
   workers?: number
   /** 같은 금형에서 동시에 나오는 품번이면 대표 품번 (설비 시간은 대표 품번에만 계산) */
@@ -33,7 +37,7 @@ export interface Product {
   routing: { processId: string; secPerPcs: number }[]
 }
 
-/** 생산계획 한 줄 */
+/** 납품계획 한 줄 (주차별 납품 수량) */
 export interface PlanRow {
   id: string
   /** ISO 주차, 예: 2026-W51 */
@@ -51,6 +55,14 @@ export interface Settings {
   hoursPerShift: number
   /** 기본 가동률(%) */
   efficiency: number
+  /**
+   * 계산 기준
+   * - production: 납품계획 → 생산 필요량(선행생산 + 안전재고 − 재고)으로 바꿔서 CAPA 계산
+   * - delivery: 입력한 납품수량을 그 주에 그대로 생산한다고 보고 계산
+   */
+  basis?: "production" | "delivery"
+  /** 몇 주 앞 납품분을 미리 생산할지 (기본 1주) */
+  leadWeeks?: number
 }
 
 export interface PlannerData {

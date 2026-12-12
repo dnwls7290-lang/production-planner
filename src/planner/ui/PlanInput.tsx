@@ -1,25 +1,31 @@
 import { useMemo, useState } from "react"
-import type { PlannerData, PlanRow } from "../types"
+import type { ProductionPlan } from "../production"
+import type { PlannerData, PlanRow, Product } from "../types"
 import { newId } from "../store"
-import { isoWeek, normalizeWeek, weekLabel } from "../weeks"
+import { isoWeek, nextWeek, normalizeWeek, weekLabel } from "../weeks"
 import { cn } from "@/lib/utils"
 import { Button, fmt, td, th } from "./fields"
 
 /**
  * 사출계획표와 같은 모양의 입력 표
- * 행 = 설비별 품번, 열 = 주차, 칸 = 계획 수량
+ * 행 = 설비별 품번, 열 = 주차, 칸 = 납품 수량 (아래에 생산 필요량·주말 재고 표시)
  */
 export function PlanInput({
   data,
   setData,
   weeks,
   setWeeks,
+  prodPlan,
 }: {
   data: PlannerData
   setData: (f: (d: PlannerData) => PlannerData) => void
   weeks: string[]
   setWeeks: (w: string[]) => void
+  prodPlan: ProductionPlan
 }) {
+  const showFlow = data.settings.basis !== "delivery"
+  const setProduct = (id: string, patch: Partial<Product>) =>
+    setData((d) => ({ ...d, products: d.products.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
   const [onlyPlanned, setOnlyPlanned] = useState(false)
   const machines = new Map(data.machines.map((m) => [m.id, m]))
   const qty = useMemo(() => {
@@ -44,15 +50,7 @@ export function PlanInput({
 
   const addWeek = () => {
     const last = weeks.at(-1)
-    const m = last ? /^(\d{4})-W(\d{2})$/.exec(last) : null
-    let next = isoWeek(new Date())
-    if (m) {
-      // 마지막 주차의 목요일 + 7일
-      const jan4 = new Date(Number(m[1]), 0, 4)
-      const d = new Date(jan4)
-      d.setDate(jan4.getDate() - ((jan4.getDay() || 7) - 1) + (Number(m[2]) - 1) * 7 + 3 + 7)
-      next = isoWeek(d)
-    }
+    const next = last ? nextWeek(last) : isoWeek(new Date())
     if (!weeks.includes(next)) setWeeks([...weeks, next].sort())
   }
 
@@ -61,7 +59,14 @@ export function PlanInput({
   return (
     <section className="rounded-xl border">
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-        <h2 className="mr-auto font-semibold">생산계획 입력 (주차별 수량)</h2>
+        <div className="mr-auto">
+          <h2 className="font-semibold">납품계획 입력 (주차별 납품 수량)</h2>
+          {showFlow && (
+            <p className="text-xs text-muted-foreground">
+              칸 아래 숫자 = <span className="font-medium text-primary">생산 필요량</span> · 주말 예상 재고. 다음 {data.settings.leadWeeks ?? 1}주 납품분 + 안전재고를 미리 만들어 둔다고 보고 계산해요. 마지막 주는 그다음 주 납품계획을 넣어야 정확해요.
+            </p>
+          )}
+        </div>
         <label className="flex items-center gap-1.5 text-sm">
           <input type="checkbox" checked={onlyPlanned} onChange={(e) => setOnlyPlanned(e.target.checked)} />
           계획 있는 품번만
@@ -95,6 +100,8 @@ export function PlanInput({
                 <th className={cn(th, "text-right")}>C/T(초)</th>
                 <th className={cn(th, "text-right")}>캐비티</th>
                 <th className={cn(th, "text-right")}>12H 생산량</th>
+                <th className={cn(th, "text-right")}>현재고</th>
+                <th className={cn(th, "text-right")}>안전재고</th>
                 {weeks.map((w) => (
                   <th key={w} className={cn(th, "text-right")}>
                     <span className="inline-flex items-center gap-1">
@@ -129,20 +136,28 @@ export function PlanInput({
                     </td>
                     <td className={cn(td, "text-right tabular-nums")}>{p.cavity}</td>
                     <td className={cn(td, "text-right text-muted-foreground tabular-nums")}>{cap12 ? fmt(cap12) : ""}</td>
+                    <td className={cn(td, "p-0.5")}>
+                      <QtyInput label={`${p.code} 현재고`} value={p.stock} onValue={(v) => setProduct(p.id, { stock: v })} />
+                    </td>
+                    <td className={cn(td, "p-0.5")}>
+                      <QtyInput label={`${p.code} 안전재고`} value={p.safetyStock} onValue={(v) => setProduct(p.id, { safetyStock: v })} />
+                    </td>
                     {weeks.map((w) => {
                       const v = qty.get(`${p.id}|${w}`)
+                      const f = prodPlan.get(p.id)?.get(w)
                       return (
-                        <td key={w} className={cn(td, "p-0.5")}>
-                          <input
-                            aria-label={`${p.code} ${weekLabel(w)} 수량`}
-                            inputMode="numeric"
-                            value={v ? v.toLocaleString("ko-KR") : ""}
-                            onChange={(e) => setQty(p.id, w, Number(e.target.value.replace(/[^\d.]/g, "")) || 0)}
-                            className={cn(
-                              "h-8 w-24 rounded border border-transparent bg-transparent px-2 text-right tabular-nums outline-none hover:border-border focus:border-primary focus:bg-background",
-                              v && "bg-primary/5 font-medium",
-                            )}
-                          />
+                        <td key={w} className={cn(td, "p-0.5 align-top")}>
+                          <QtyInput label={`${p.code} ${weekLabel(w)} 수량`} value={v} onValue={(n) => setQty(p.id, w, n)} highlight />
+                          {showFlow && f && (f.production > 0 || f.endStock !== 0) && (
+                            <div
+                              className="px-2 text-right text-[11px] leading-tight tabular-nums"
+                              title={`생산 필요량 ${fmt(f.production)} · 주말 예상 재고 ${fmt(f.endStock)}${f.short ? " · 주초 재고가 이번 주 납품보다 적어요" : ""}`}
+                              data-testid={`flow-${p.code}-${w}`}
+                            >
+                              <span className="font-medium text-primary">{f.production ? fmt(f.production) : "-"}</span>
+                              <span className="ml-1 text-muted-foreground">· {fmt(f.endStock)}</span>
+                            </div>
+                          )}
                         </td>
                       )
                     })}
@@ -154,5 +169,20 @@ export function PlanInput({
         </div>
       )}
     </section>
+  )
+}
+
+function QtyInput({ label, value, onValue, highlight }: { label: string; value: number | undefined; onValue: (v: number) => void; highlight?: boolean }) {
+  return (
+    <input
+      aria-label={label}
+      inputMode="numeric"
+      value={value ? value.toLocaleString("ko-KR") : ""}
+      onChange={(e) => onValue(Number(e.target.value.replace(/[^\d.]/g, "")) || 0)}
+      className={cn(
+        "h-8 w-24 rounded border border-transparent bg-transparent px-2 text-right tabular-nums outline-none hover:border-border focus:border-primary focus:bg-background",
+        highlight && value && "bg-primary/5 font-medium",
+      )}
+    />
   )
 }

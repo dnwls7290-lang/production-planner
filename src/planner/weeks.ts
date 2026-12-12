@@ -34,3 +34,13 @@ export function normalizeWeek(input: string, refYear = new Date().getFullYear())
   if (short) return `${refYear}-W${short[1].padStart(2, "0")}`
   return null
 }
+
+/** 다음 ISO 주차 (2026-W53 → 2027-W01) */
+export function nextWeek(week: string, n = 1): string {
+  const m = /^(\d{4})-W(\d{2})$/.exec(week)
+  if (!m) return week
+  const jan4 = new Date(Number(m[1]), 0, 4)
+  const thursday = new Date(jan4)
+  thursday.setDate(jan4.getDate() - ((jan4.getDay() || 7) - 1) + (Number(m[2]) - 1) * 7 + 3 + n * 7)
+  return isoWeek(thursday)
+}
