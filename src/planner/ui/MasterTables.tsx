@@ -9,18 +9,21 @@ type SetData = (f: (d: PlannerData) => PlannerData) => void
 
 const patch = <T extends { id: string }>(list: T[], id: string, p: Partial<T>) => list.map((x) => (x.id === id ? { ...x, ...p } : x))
 
-export function MachinesTable({ data, setData }: { data: PlannerData; setData: SetData }) {
+export function MachinesTable({ data, setData, fromSheet = false }: { data: PlannerData; setData: SetData; fromSheet?: boolean }) {
   const set = (id: string, p: Partial<Machine>) => setData((d) => ({ ...d, machines: patch(d.machines, id, p) }))
   return (
     <section className="rounded-xl border">
       <div className="flex items-center border-b px-4 py-3">
-        <h2 className="mr-auto font-semibold">설비 (사출기)</h2>
-        <Button
+        <h2 className="mr-auto font-semibold">
+          설비 (사출기)
+          {fromSheet && <span className="ml-2 text-xs font-normal text-muted-foreground">사출계획표의 설비 칸에서 자동으로 만들어져요. 톤수·가동률·CAPA 포함 여부만 여기서 바꿔요.</span>}
+        </h2>
+        {!fromSheet && <Button
           variant="outline"
           onClick={() => setData((d) => ({ ...d, machines: [...d.machines, { id: newId(), name: `${d.machines.length + 1}호기`, tonnage: 0 }] }))}
         >
           + 설비 추가
-        </Button>
+        </Button>}
       </div>
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead>
@@ -40,7 +43,7 @@ export function MachinesTable({ data, setData }: { data: PlannerData; setData: S
                 <input type="checkbox" aria-label={`${m.name} CAPA 계산 포함`} checked={!m.excluded} onChange={(e) => set(m.id, { excluded: !e.target.checked })} />
               </td>
               <td className={td}>
-                <TextInput value={m.name} onValue={(v) => set(m.id, { name: v })} />
+                {fromSheet ? <span className="font-medium">{m.name}</span> : <TextInput value={m.name} onValue={(v) => set(m.id, { name: v })} />}
               </td>
               <td className={td}>
                 <NumInput value={m.tonnage || undefined} onValue={(v) => set(m.id, { tonnage: v })} placeholder="-" />
@@ -56,9 +59,11 @@ export function MachinesTable({ data, setData }: { data: PlannerData; setData: S
               </td>
               <td className={cn(td, "tabular-nums")}>{fmt((weeklyHours(data.settings) * (m.efficiency ?? data.settings.efficiency)) / 100, 1)}</td>
               <td className={cn(td, "text-right")}>
-                <Button variant="ghost" onClick={() => setData((d) => ({ ...d, machines: d.machines.filter((x) => x.id !== m.id) }))}>
-                  삭제
-                </Button>
+                {!fromSheet && (
+                  <Button variant="ghost" onClick={() => setData((d) => ({ ...d, machines: d.machines.filter((x) => x.id !== m.id) }))}>
+                    삭제
+                  </Button>
+                )}
               </td>
             </tr>
           ))}
@@ -241,7 +246,7 @@ export function ProductsTable({ data, setData }: { data: PlannerData; setData: S
   )
 }
 
-export function SettingsForm({ data, setData }: { data: PlannerData; setData: SetData }) {
+export function SettingsForm({ data, setData, fromSheet = false }: { data: PlannerData; setData: SetData; fromSheet?: boolean }) {
   const s = data.settings
   const set = (p: Partial<PlannerData["settings"]>) => setData((d) => ({ ...d, settings: { ...d.settings, ...p } }))
   const field = (label: string, key: "daysPerWeek" | "shiftsPerDay" | "hoursPerShift" | "efficiency" | "leadWeeks", unit: string) => (
@@ -262,6 +267,7 @@ export function SettingsForm({ data, setData }: { data: PlannerData; setData: Se
         {field("교대당 근무시간", "hoursPerShift", "시간")}
         {field("기본 가동률", "efficiency", "%")}
       </div>
+      {!fromSheet && <>
       <h2 className="mt-6 mb-2 font-semibold">생산 필요량 계산 기준</h2>
       <div className="space-y-2 text-sm">
         <label className="flex items-start gap-2">
@@ -282,6 +288,7 @@ export function SettingsForm({ data, setData }: { data: PlannerData; setData: Se
         </label>
         {s.basis !== "delivery" && <div className="divide-y">{field("몇 주 앞 납품분을 미리 생산", "leadWeeks", "주")}</div>}
       </div>
+      </>}
       <p className="mt-3 rounded-md bg-muted p-3 text-sm">
         주간 근무시간 <b>{fmt(weeklyHours(s))}h</b> × 가동률 {s.efficiency}% = 설비 1대 주간 CAPA <b>{fmt((weeklyHours(s) * s.efficiency) / 100, 1)}h</b>
       </p>

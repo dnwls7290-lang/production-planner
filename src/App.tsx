@@ -1,13 +1,13 @@
 import { motion } from "motion/react"
-import { useMemo, useState } from "react"
-import { machineLoad, processLoad, tonnageLoad, weeklyHours } from "@/planner/calc"
-import { productionPlan, productionRows } from "@/planner/production"
+import { useEffect, useMemo, useState } from "react"
+import { machineLoad, tonnageLoad, weeklyHours } from "@/planner/calc"
+import { readSheetTable, sampleSheet, sheetToPlanner, type PlanSheet } from "@/planner/sheet"
 import { usePlannerData } from "@/planner/store"
-import { upcomingWeeks } from "@/planner/weeks"
+import type { PlannerData } from "@/planner/types"
 import { LoadBars, LoadMatrix } from "@/planner/ui/LoadView"
-import { PlanInput } from "@/planner/ui/PlanInput"
-import { MachinesTable, ProcessesTable, ProductsTable, SettingsForm } from "@/planner/ui/MasterTables"
-import { ImportExcel, applyImport, importSummary } from "@/planner/ui/ImportExcel"
+import { SheetGrid } from "@/planner/ui/SheetGrid"
+import { MachinesTable, SettingsForm } from "@/planner/ui/MasterTables"
+import { ImportExcel } from "@/planner/ui/ImportExcel"
 import { ImportStock } from "@/planner/ui/ImportStock"
 import { ImportDelivery } from "@/planner/ui/ImportDelivery"
 import { weekLabel } from "@/planner/weeks"
@@ -17,10 +17,8 @@ import { cn } from "@/lib/utils"
 
 const TABS = [
   { id: "result", label: "주간 CAPA 결과" },
-  { id: "plan", label: "납품계획 입력" },
-  { id: "products", label: "제품·금형" },
+  { id: "sheet", label: "사출계획표 입력" },
   { id: "machines", label: "설비" },
-  { id: "processes", label: "공정" },
   { id: "settings", label: "근무조건" },
 ] as const
 type Tab = (typeof TABS)[number]["id"]
@@ -31,15 +29,26 @@ export default function App() {
   const [confirmReset, setConfirmReset] = useState(false)
   const [notice, setNotice] = useState<{ text: string; warnings: string[] } | null>(null)
 
-  const weeks = data.weeks?.length ? data.weeks : upcomingWeeks(4)
-  const setWeeks = (w: string[]) => setData((d) => ({ ...d, weeks: w }))
-  const prodPlan = useMemo(() => productionPlan(data, weeks), [data, weeks])
-  const qtyRows = useMemo(() => productionRows(data, prodPlan), [data, prodPlan])
-  const machines = useMemo(() => machineLoad(data, weeks, qtyRows), [data, weeks, qtyRows])
-  const processes = useMemo(() => processLoad(data, weeks, qtyRows), [data, weeks, qtyRows])
+  // 처음 열면 예시 표를 만들어 둠
+  useEffect(() => {
+    if (!data.sheet) setData((d) => (d.sheet ? d : { ...d, sheet: sampleSheet(d) }))
+  }, [data.sheet, setData])
+  const sheet = data.sheet ?? EMPTY_SHEET
+  const setSheet = (f: (s: PlanSheet) => PlanSheet) => setData((d) => ({ ...d, sheet: f(d.sheet ?? EMPTY_SHEET) }))
+  /** 표 → 계산용 데이터 (설비·품번·주차별 생산수량) */
+  const eff = useMemo(() => sheetToPlanner(sheet, data), [sheet, data])
+  const weeks = useMemo(() => eff.weeks ?? [], [eff])
+  const machines = useMemo(() => machineLoad(eff, weeks), [eff, weeks])
   const tonnage = useMemo(() => tonnageLoad(machines), [machines])
-  const byDelivery = data.settings.basis === "delivery"
   const over = machines.rows.filter((r) => weeks.some((w) => r.cells[w].rate > 1)).length
+  // 설비 탭: 표에서 나온 설비 목록을 보여주고, 바꾼 톤수·가동률은 이름으로 저장
+  const setMachines = (f: (d: PlannerData) => PlannerData) =>
+    setData((d) => {
+      const next = f(sheetToPlanner(d.sheet ?? EMPTY_SHEET, d))
+      const changed = new Map(next.machines.map((m) => [m.name, m]))
+      const kept = d.machines.filter((m) => !changed.has(m.name))
+      return { ...d, machines: [...kept, ...next.machines], settings: next.settings }
+    })
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-7xl flex-col gap-5 p-4 md:p-8">
@@ -47,48 +56,57 @@ export default function App() {
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mr-auto">
           <h1 className="text-2xl font-semibold">사출 주간 CAPA 계산기</h1>
           <p className="text-sm text-muted-foreground">
-            납품계획을 넣으면 설비·공정별 주간 부하율이 자동 계산돼요 · 주간 근무 {weeklyHours(data.settings)}h, 가동률 {data.settings.efficiency}% ·{" "}
-            {byDelivery ? "납품수량 그대로 생산" : `${data.settings.leadWeeks ?? 1}주 앞 납품분 선행생산 + 안전재고`}
+            사출계획표에 주간·야간 생산수량을 넣으면 설비별 주간 부하율이 자동 계산돼요 · 주간 근무 {weeklyHours(data.settings)}h, 가동률 {data.settings.efficiency}%
           </p>
         </motion.div>
-        <ImportDelivery
-          data={data}
-          onImport={(m) => {
-            setData((d) => ({ ...d, plan: m.plan, weeks: m.weeks }))
-            const linked = m.matched.length
+        <ImportExcel
+          onImport={(ws) => {
+            const next = readSheetTable(ws)
+            setData((d) => ({ ...d, sheet: next, machines: d.isSample ? [] : d.machines, isSample: false }))
+            const e = sheetToPlanner(next, { ...data, machines: data.isSample ? [] : data.machines })
+            const out = e.machines.filter((m) => m.excluded)
             setNotice({
-              text: `납품계획 '${m.sheet}'에서 ${weekLabel(m.weeks[0])}~${weekLabel(m.weeks[m.weeks.length - 1])} 납품수량을 품번 ${linked}개에 넣었어요 (C/T·캐비티·설비는 그대로).${m.unmatched.length ? ` 제품 목록에 없는 납품 품번 ${m.unmatched.length}개는 뺐어요.` : ""}`,
-              warnings: [
-                ...m.unmatched.map((u) => `제품 목록에 없음: ${u.code} ${u.name} (${u.qty.toLocaleString("ko-KR")}개) — 사출품이면 제품·금형 탭의 '납품 품번'에 적어 주세요`),
-                ...m.matched.filter((x) => x.by !== "code").map((x) => `${x.code} → ${x.products.join(", ")} (${x.by === "fg" ? "완제품 코드" : x.by === "alias" ? "납품 품번" : "품번 앞부분"}로 연결)`),
-                ...m.skipped.map((c) => `CAPA 계산에서 뺀 설비의 품번이라 건너뜀: ${c}`),
-              ],
+              text:
+                `'${ws.name}' 시트의 표를 그대로 옮겼어요: ${next.rows.length}행, 설비 ${e.machines.length - out.length}대, ${dayLabel(next.dates[0])}~${dayLabel(next.dates[next.dates.length - 1])}.` +
+                (out.length ? ` ${out.map((m) => m.name).join(", ")}는 CAPA 계산에서 뺐어요.` : ""),
+              warnings: [],
             })
-            setTab("plan")
+            setTab("sheet")
           }}
         />
-        <ImportExcel
-          onImport={(r) => {
-            const next = applyImport(data, r)
-            setData(next)
-            setNotice({ text: importSummary(r, next), warnings: r.warnings })
-            setTab("plan")
+        <ImportDelivery
+          data={eff}
+          onImport={(m) => {
+            const labels = m.weeks.map((w) => `W${Number(w.slice(6))}`)
+            setSheet((s) => ({
+              ...s,
+              orderWeeks: labels,
+              rows: s.rows.map((r) => ({ ...r, order: m.weeks.map((w) => m.plan.filter((x) => x.productId === r.id && x.week === w).reduce((t, x) => t + x.qty, 0) || null) })),
+            }))
+            setNotice({
+              text: `납품계획 '${m.sheet}'의 ${weekLabel(m.weeks[0])}~${weekLabel(m.weeks[m.weeks.length - 1])} 납품수량을 표의 ORDER 칸에 넣었어요 (품번 ${m.matched.length}개).${m.unmatched.length ? ` 표에 없는 품번 ${m.unmatched.length}개는 뺐어요.` : ""} CAPA는 표의 주간·야간 생산수량으로 계산해요.`,
+              warnings: [
+                ...m.unmatched.map((u) => `표에 없음: ${u.code} ${u.name} (${u.qty.toLocaleString("ko-KR")}개)`),
+                ...m.matched.filter((x) => x.by !== "code").map((x) => `${x.code} → ${x.products.join(", ")} (${x.by === "fg" ? "완제품 코드" : x.by === "alias" ? "납품 품번" : "품번 앞부분"}로 연결)`),
+              ],
+            })
+            setTab("sheet")
           }}
         />
         <ImportStock
-          data={data}
+          data={eff}
           onImport={(m) => {
-            setData((d) => ({ ...d, products: d.products.map((p) => (m.stock.has(p.id) ? { ...p, stock: m.stock.get(p.id) } : p)) }))
+            setSheet((s) => ({ ...s, rows: s.rows.map((r) => (m.stock.has(r.id) ? { ...r, stock: m.stock.get(r.id)! } : r)) }))
             const byFg = m.matched.filter((x) => x.by === "fg").length
             setNotice({
-              text: `재고 파일 '${m.sheet}' 시트에서 품번 ${m.matched.length}개의 현재고를 넣었어요${byFg ? ` (그중 ${byFg}개는 완제품 코드로 찾음)` : ""}.${m.manual.length ? ` 완제품 코드가 겹치는 ${m.manual.length}개는 0으로 뒀으니 직접 입력해 주세요.` : ""}${m.missing.length ? ` ${m.missing.length}개는 재고 파일에 없어 그대로 뒀어요.` : ""}`,
+              text: `재고 파일 '${m.sheet}' 시트에서 품번 ${m.matched.length}개의 재고를 표의 TỒN KHO 칸에 넣었어요${byFg ? ` (그중 ${byFg}개는 완제품 코드로 찾음)` : ""}.${m.manual.length ? ` 완제품 코드가 겹치는 ${m.manual.length}개는 0으로 뒀으니 직접 입력해 주세요.` : ""}${m.missing.length ? ` ${m.missing.length}개는 재고 파일에 없어 그대로 뒀어요.` : ""}`,
               warnings: [
                 ...m.manual.map((x) => `직접 입력 필요 (완제품 코드 ${x.fgCode}를 여러 품번이 같이 씀): ${x.code}`),
                 ...m.missing.map((c) => `재고 파일에 없는 품번: ${c}`),
                 ...m.matched.filter((x) => x.by === "fg").map((x) => `${x.code}: 완제품 코드 재고 ${x.stock.toLocaleString("ko-KR")}개를 사용`),
               ],
             })
-            setTab("plan")
+            setTab("sheet")
           }}
         />
         <Button
@@ -149,20 +167,20 @@ export default function App() {
           <TonnageSummary tonnage={tonnage} machines={machines} efficiency={data.settings.efficiency} />
           <div className="grid gap-5 lg:grid-cols-2">
             <LoadBars table={machines} title="설비별 부하 vs CAPA" />
-            <div className="grid content-start gap-5">
-              <LoadBars table={tonnage} title="톤수별 평균 부하 vs CAPA (설비 1대 평균)" />
-              <LoadBars table={processes} title="공정별 부하 vs CAPA" />
-            </div>
+            <LoadBars table={tonnage} title="톤수별 평균 부하 vs CAPA (설비 1대 평균)" />
           </div>
           <LoadMatrix table={machines} title="설비별 주간 부하율" unit="설비" />
-          <LoadMatrix table={processes} title="공정별 주간 부하율" unit="공정" />
+          <p className="text-xs text-muted-foreground">
+            계산 방법: 사출계획표의 주간·야간 수량을 주차별로 더해 쇼트 수(수량 ÷ 캐비티) × C/T로 설비 사용시간을 구해요. C/T 칸이 빈 행은 위 행과 같은 금형에서 동시에 나오는 품번이라 시간을 따로 더하지 않아요.
+          </p>
         </div>
       )}
-      {tab === "plan" && <PlanInput data={data} setData={setData} weeks={weeks} setWeeks={setWeeks} prodPlan={prodPlan} />}
-      {tab === "products" && <ProductsTable data={data} setData={setData} />}
-      {tab === "machines" && <MachinesTable data={data} setData={setData} />}
-      {tab === "processes" && <ProcessesTable data={data} setData={setData} />}
-      {tab === "settings" && <SettingsForm data={data} setData={setData} />}
+      {tab === "sheet" && <SheetGrid sheet={sheet} onChange={setSheet} />}
+      {tab === "machines" && <MachinesTable data={eff} setData={setMachines} fromSheet />}
+      {tab === "settings" && <SettingsForm data={data} setData={setData} fromSheet />}
     </main>
   )
 }
+
+const EMPTY_SHEET: PlanSheet = { source: "", dates: [], orderWeeks: [], rows: [] }
+const dayLabel = (d?: string) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : "")

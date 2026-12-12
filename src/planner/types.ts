@@ -72,6 +72,8 @@ export interface Settings {
 }
 
 export interface PlannerData {
+  /** 사출계획표 (화면에서 엑셀처럼 입력하는 표). 있으면 이 표로 CAPA를 계산 */
+  sheet?: import("./sheet").PlanSheet
   machines: Machine[]
   processes: Process[]
   products: Product[]
