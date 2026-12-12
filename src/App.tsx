@@ -1,81 +1,121 @@
-import { animate as animeAnimate, stagger } from "animejs"
 import { motion } from "motion/react"
-import { useEffect } from "react"
-import {
-  GanttAxis,
-  GanttBars,
-  GanttChart,
-  GanttDependencies,
-  GanttGrid,
-  GanttLabels,
-  GanttToday,
-  GanttTooltip,
-  GanttWeekends,
-} from "@/components/charts/gantt"
+import { useMemo, useState } from "react"
+import { machineLoad, processLoad, weeklyHours } from "@/planner/calc"
+import { usePlannerData } from "@/planner/store"
+import { upcomingWeeks } from "@/planner/weeks"
+import { LoadBars, LoadMatrix } from "@/planner/ui/LoadView"
+import { PlanInput } from "@/planner/ui/PlanInput"
+import { MachinesTable, ProcessesTable, ProductsTable, SettingsForm } from "@/planner/ui/MasterTables"
+import { ImportExcel, applyImport, importSummary } from "@/planner/ui/ImportExcel"
+import { Button } from "@/planner/ui/fields"
+import { cn } from "@/lib/utils"
 
-const day = (offset: number) => {
-  const d = new Date()
-  d.setHours(0, 0, 0, 0)
-  d.setDate(d.getDate() + offset)
-  return d
-}
-
-const config = {
-  plan: { label: "기획", color: "var(--chart-2)" },
-  produce: { label: "생산", color: "var(--chart-1)" },
-  ship: { label: "출하", gradient: { from: "var(--chart-4)", to: "var(--chart-5)" } },
-}
-
-const tasks = [
-  { id: "order", name: "수주 확정", segments: [{ kind: "plan", start: day(-4), end: day(1) }], progress: 1 },
-  { id: "material", name: "자재 입고", segments: [{ kind: "plan", start: day(1), end: day(6) }], progress: 0.4, dependencies: ["order"] },
-  { id: "line-a", name: "A라인 생산", segments: [{ kind: "produce", start: day(4), end: day(14) }], progress: 0.1, dependencies: [{ id: "material", type: "SS" as const }] },
-  { id: "qc", name: "품질 검사", segments: [{ kind: "produce", start: day(14), end: day(18) }], progress: 0, dependencies: ["line-a"] },
-  { id: "ship", name: "출하", segments: [{ kind: "ship", start: day(18), end: day(20) }], progress: 0, dependencies: ["qc"] },
-]
+const TABS = [
+  { id: "result", label: "주간 CAPA 결과" },
+  { id: "plan", label: "생산계획 입력" },
+  { id: "products", label: "제품·금형" },
+  { id: "machines", label: "설비" },
+  { id: "processes", label: "공정" },
+  { id: "settings", label: "근무조건" },
+] as const
+type Tab = (typeof TABS)[number]["id"]
 
 export default function App() {
-  useEffect(() => {
-    const a = animeAnimate(".anime-dot", {
-      translateY: [0, -12, 0],
-      delay: stagger(120),
-      loop: true,
-    })
-    return () => {
-      a.revert()
-    }
-  }, [])
+  const [data, setData, reset] = usePlannerData()
+  const [tab, setTab] = useState<Tab>("result")
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [notice, setNotice] = useState<{ text: string; warnings: string[] } | null>(null)
+
+  const weeks = data.weeks?.length ? data.weeks : upcomingWeeks(4)
+  const setWeeks = (w: string[]) => setData((d) => ({ ...d, weeks: w }))
+  const machines = useMemo(() => machineLoad(data, weeks), [data, weeks])
+  const processes = useMemo(() => processLoad(data, weeks), [data, weeks])
+  const over = machines.rows.filter((r) => weeks.some((w) => r.cells[w].rate > 1)).length
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-4xl flex-col gap-8 p-6 md:p-10">
-      <motion.h1
-        className="text-3xl font-semibold"
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-      >
-        Production Planner
-      </motion.h1>
+    <main className="mx-auto flex min-h-svh w-full max-w-7xl flex-col gap-5 p-4 md:p-8">
+      <header className="flex flex-wrap items-end gap-3">
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mr-auto">
+          <h1 className="text-2xl font-semibold">사출 주간 CAPA 계산기</h1>
+          <p className="text-sm text-muted-foreground">
+            생산계획을 넣으면 설비·공정별 주간 부하율이 자동 계산돼요 · 주간 근무 {weeklyHours(data.settings)}h, 가동률 {data.settings.efficiency}%
+          </p>
+        </motion.div>
+        <ImportExcel
+          onImport={(r) => {
+            setData((d) => applyImport(d, r))
+            setNotice({ text: importSummary(r), warnings: r.warnings })
+            setTab("plan")
+          }}
+        />
+        <Button
+          variant="outline"
+          onClick={() => {
+            if (!confirmReset) return setConfirmReset(true)
+            reset()
+            setNotice(null)
+            setConfirmReset(false)
+          }}
+          onBlur={() => setConfirmReset(false)}
+          className={cn(confirmReset && "border-red-500 text-red-600")}
+        >
+          {confirmReset ? "정말 지울까요? 한 번 더 누르세요" : "예시 데이터로 초기화"}
+        </Button>
+      </header>
 
-      <div className="flex gap-2" aria-hidden>
-        {Array.from({ length: 5 }, (_, i) => (
-          <span key={i} className="anime-dot size-3 rounded-full bg-primary" />
+      {notice && (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm" role="status">
+          <div className="flex items-start gap-2">
+            <p className="mr-auto">✅ {notice.text}</p>
+            <button type="button" className="text-muted-foreground" onClick={() => setNotice(null)} aria-label="닫기">
+              ×
+            </button>
+          </div>
+          {notice.warnings.length > 0 && (
+            <details className="mt-1 text-xs text-muted-foreground">
+              <summary>확인할 것 {notice.warnings.length}건</summary>
+              <ul className="mt-1 list-disc pl-5">
+                {notice.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+
+      <nav className="flex flex-wrap gap-1 border-b">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={cn(
+              "-mb-px border-b-2 px-3 py-2 text-sm",
+              tab === t.id ? "border-primary font-semibold" : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {t.label}
+            {t.id === "result" && over > 0 && <span className="ml-1.5 rounded-full bg-red-500 px-1.5 text-xs text-white">{over}</span>}
+          </button>
         ))}
-      </div>
+      </nav>
 
-      <section className="rounded-xl border p-4">
-        <GanttChart barHeight={22} config={config} data={tasks} rowHeight={46}>
-          <GanttLabels title="작업" width={140} />
-          <GanttAxis position="top" />
-          <GanttToday />
-          <GanttWeekends />
-          <GanttGrid fadeVertical strokeDasharray="3 3" />
-          <GanttDependencies strokeDasharray="4 4" />
-          <GanttBars radius={11} startLabel={false} track={false} />
-          <GanttAxis position="bottom" />
-          <GanttTooltip />
-        </GanttChart>
-      </section>
+      {tab === "result" && (
+        <div className="grid gap-5">
+          <div className="grid gap-5 lg:grid-cols-2">
+            <LoadBars table={machines} title="설비별 부하 vs CAPA" />
+            <LoadBars table={processes} title="공정별 부하 vs CAPA" />
+          </div>
+          <LoadMatrix table={machines} title="설비별 주간 부하율" unit="설비" />
+          <LoadMatrix table={processes} title="공정별 주간 부하율" unit="공정" />
+        </div>
+      )}
+      {tab === "plan" && <PlanInput data={data} setData={setData} weeks={weeks} setWeeks={setWeeks} />}
+      {tab === "products" && <ProductsTable data={data} setData={setData} />}
+      {tab === "machines" && <MachinesTable data={data} setData={setData} />}
+      {tab === "processes" && <ProcessesTable data={data} setData={setData} />}
+      {tab === "settings" && <SettingsForm data={data} setData={setData} />}
     </main>
   )
 }
