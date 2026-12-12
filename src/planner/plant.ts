@@ -18,6 +18,16 @@ export const DEFAULT_TONNAGE: Record<string, number> = {
   "14호기": 900,
 }
 
-/** 톤수가 비어 있는 설비에 기본 톤수 채우기 */
+/**
+ * 톤수가 비어 있는 설비에 기본 톤수 채우기.
+ * 위 목록에 없는 호기(15~20호기)는 사출 CAPA 대상이 아니라서 처음에는 계산에서 뺌 (설비 탭에서 다시 넣을 수 있음)
+ */
 export const withDefaultTonnage = (machines: Machine[]): Machine[] =>
-  machines.map((m) => (m.tonnage ? m : { ...m, tonnage: DEFAULT_TONNAGE[m.name.trim()] ?? 0 }))
+  machines.map((m) => {
+    const known = m.name.trim() in DEFAULT_TONNAGE
+    return {
+      ...m,
+      tonnage: m.tonnage || DEFAULT_TONNAGE[m.name.trim()] || 0,
+      excluded: m.excluded ?? !known,
+    }
+  })

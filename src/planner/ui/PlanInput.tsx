@@ -44,7 +44,9 @@ export function PlanInput({
       return { ...d, plan: next }
     })
 
-  const products = [...data.products]
+  const excluded = new Set(data.machines.filter((m) => m.excluded).map((m) => m.id))
+  const products = data.products
+    .filter((p) => !excluded.has(p.machineId))
     .sort((a, b) => data.machines.findIndex((m) => m.id === a.machineId) - data.machines.findIndex((m) => m.id === b.machineId))
     .filter((p) => !onlyPlanned || weeks.some((w) => qty.get(`${p.id}|${w}`)))
 

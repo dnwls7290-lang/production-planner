@@ -22,9 +22,11 @@ export function matchStock(data: PlannerData, sheet: string, rows: StockRow[]): 
   const matched: StockMatch["matched"] = []
   const missing: string[] = []
   const manual: StockMatch["manual"] = []
+  const excluded = new Set(data.machines.filter((m) => m.excluded).map((m) => m.id))
   const fgUse = new Map<string, number>()
-  for (const p of data.products) if (p.fgCode) fgUse.set(matchKey(p.fgCode), (fgUse.get(matchKey(p.fgCode)) ?? 0) + 1)
+  for (const p of data.products) if (p.fgCode && !excluded.has(p.machineId)) fgUse.set(matchKey(p.fgCode), (fgUse.get(matchKey(p.fgCode)) ?? 0) + 1)
   for (const p of data.products) {
+    if (excluded.has(p.machineId)) continue
     const k = matchKey(p.code)
     const fg = p.fgCode ? matchKey(p.fgCode) : ""
     if (byKey.has(k)) {

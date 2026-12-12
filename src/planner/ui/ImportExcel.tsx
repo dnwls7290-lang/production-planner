@@ -78,7 +78,7 @@ export function applyImport(d: PlannerData, r: ImportResult): PlannerData {
   const oldProducts = new Map(d.isSample ? [] : d.products.map((p) => [p.code, p]))
   return {
     ...d,
-    machines: withDefaultTonnage(r.machines.map((m) => ({ ...m, tonnage: old.get(m.name)?.tonnage ?? 0, efficiency: old.get(m.name)?.efficiency }))),
+    machines: withDefaultTonnage(r.machines.map((m) => ({ ...m, tonnage: old.get(m.name)?.tonnage ?? 0, efficiency: old.get(m.name)?.efficiency, excluded: old.get(m.name)?.excluded }))),
     products: r.products.map((p) => ({
       ...p,
       routing: oldProducts.get(p.code)?.routing ?? [],
@@ -92,7 +92,14 @@ export function applyImport(d: PlannerData, r: ImportResult): PlannerData {
   }
 }
 
-export function importSummary(r: ImportResult) {
+export function importSummary(r: ImportResult, d: PlannerData) {
   const weeks = [...new Set(r.plan.map((x) => x.week))].sort()
-  return `'${r.sheet}' 시트에서 설비 ${r.machines.length}대, 품번 ${r.products.length}개, 계획 ${weeks.map(weekLabel).join("·")}를 불러왔어요.`
+  const out = d.machines.filter((m) => m.excluded)
+  const outIds = new Set(out.map((m) => m.id))
+  const used = d.machines.length - out.length
+  const products = d.products.filter((p) => !outIds.has(p.machineId)).length
+  return (
+    `'${r.sheet}' 시트에서 설비 ${used}대, 품번 ${products}개, 계획 ${weeks.map(weekLabel).join("·")}를 불러왔어요.` +
+    (out.length ? ` ${out.map((m) => m.name).join(", ")}는 CAPA 계산에서 뺐어요 (설비 탭에서 다시 넣을 수 있어요).` : "")
+  )
 }

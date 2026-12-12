@@ -24,6 +24,7 @@ export function MachinesTable({ data, setData }: { data: PlannerData; setData: S
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
+            <th className={th}>CAPA 계산</th>
             <th className={th}>호기</th>
             <th className={th}>톤수(T)</th>
             <th className={th}>가동률(%) — 비우면 기본값 {data.settings.efficiency}%</th>
@@ -33,7 +34,10 @@ export function MachinesTable({ data, setData }: { data: PlannerData; setData: S
         </thead>
         <tbody>
           {data.machines.map((m) => (
-            <tr key={m.id}>
+            <tr key={m.id} className={cn(m.excluded && "opacity-50")}>
+              <td className={td}>
+                <input type="checkbox" aria-label={`${m.name} CAPA 계산 포함`} checked={!m.excluded} onChange={(e) => set(m.id, { excluded: !e.target.checked })} />
+              </td>
               <td className={td}>
                 <TextInput value={m.name} onValue={(v) => set(m.id, { name: v })} />
               </td>

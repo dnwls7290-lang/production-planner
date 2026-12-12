@@ -37,7 +37,7 @@ export function machineLoad(data: PlannerData, weeks: string[], qtyRows: QtyRow[
   const byCode = new Map(data.products.map((p) => [p.code, p]))
   return {
     weeks,
-    rows: data.machines.map((m) => {
+    rows: data.machines.filter((m) => !m.excluded).map((m) => {
       const eff = (m.efficiency ?? data.settings.efficiency) / 100
       const capa = hours * eff
       const cells: Record<string, LoadCell> = {}

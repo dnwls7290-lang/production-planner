@@ -4,6 +4,8 @@ export interface Machine {
   name: string
   /** 톤수 (모르면 0) */
   tonnage: number
+  /** CAPA 계산에서 뺀 설비 (계획·결과 화면에 안 보임) */
+  excluded?: boolean
   /** 설비별 가동률(%) — 비워두면 근무조건의 기본 가동률 사용 */
   efficiency?: number
 }

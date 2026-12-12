@@ -50,8 +50,9 @@ export default function App() {
         </motion.div>
         <ImportExcel
           onImport={(r) => {
-            setData((d) => applyImport(d, r))
-            setNotice({ text: importSummary(r), warnings: r.warnings })
+            const next = applyImport(data, r)
+            setData(next)
+            setNotice({ text: importSummary(r, next), warnings: r.warnings })
             setTab("plan")
           }}
         />
