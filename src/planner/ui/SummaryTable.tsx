@@ -20,11 +20,32 @@ export function TonnageSummary({ tonnage, machines, efficiency }: { tonnage: Loa
     }))
     .filter((x) => x.list.length)
 
+  // 평균은 계획이 있는 주차만 (부하가 하나도 없는 주차는 평균을 끌어내리므로 뺌)
+  const activeWeeks = weeks.filter((w) => machines.rows.some((r) => r.cells[w].load > 0))
+  const avgRate = (cells: (w: string) => { load: number; capa: number }) => {
+    let load = 0
+    let capa = 0
+    for (const w of activeWeeks) {
+      load += cells(w).load
+      capa += cells(w).capa
+    }
+    return capa ? load / capa : 0
+  }
+  const totalCell = (w: string) => {
+    const load = machines.rows.reduce((s, r) => s + r.cells[w].load, 0)
+    const capa = machines.rows.reduce((s, r) => s + r.cells[w].capa, 0)
+    return { load: load / Math.max(machines.rows.length, 1), capa: capa / Math.max(machines.rows.length, 1), rate: capa ? load / capa : 0 }
+  }
+  const rows = [
+    ...tonnage.rows.map((r) => ({ id: r.id, name: r.name, sub: r.sub ?? "", cell: (w: string) => r.cells[w], total: false })),
+    { id: "all", name: "전체 평균", sub: `${machines.rows.length}대`, cell: totalCell, total: true },
+  ]
+
   const copy = async () => {
     // 엑셀에 바로 붙여넣을 수 있게 탭으로 구분
     const lines = [
-      ["톤수", "대수", ...weeks.map(weekLabel)].join("\t"),
-      ...tonnage.rows.map((r) => [r.name, r.sub ?? "", ...weeks.map((w) => pct(r.cells[w].rate))].join("\t")),
+      ["톤수", "대수", ...weeks.map(weekLabel), "주차 평균"].join("\t"),
+      ...rows.map((r) => [r.name, r.sub, ...weeks.map((w) => pct(r.cell(w).rate)), pct(avgRate(r.cell))].join("\t")),
     ]
     try {
       await navigator.clipboard.writeText(lines.join("\n"))
@@ -57,21 +78,24 @@ export function TonnageSummary({ tonnage, machines, efficiency }: { tonnage: Loa
                   {weekLabel(w)}
                 </th>
               ))}
+              <th className={cn(th, "border-l text-right")} title={`계획이 있는 주차(${activeWeeks.map(weekLabel).join("·")}) 평균`}>
+                주차 평균
+              </th>
             </tr>
           </thead>
           <tbody>
-            {tonnage.rows.map((r) => (
-              <tr key={r.id}>
+            {rows.map((r) => (
+              <tr key={r.id} className={cn(r.total && "[&>td]:border-t-2 [&>td]:border-t-foreground/15 [&>td]:bg-muted/50 font-semibold")}>
                 <td className={cn(td, "py-2 font-medium")}>{r.name}</td>
                 <td className={cn(td, "text-right text-muted-foreground")}>{r.sub}</td>
-                {weeks.map((w) => {
-                  const c = r.cells[w]
+                {[...weeks, "avg"].map((w) => {
+                  const c = w === "avg" ? { load: 0, capa: 0, rate: avgRate(r.cell) } : r.cell(w)
                   const tone = rateTone(c.rate)
                   return (
                     <td
                       key={w}
-                      className={cn(td, "text-right text-base tabular-nums", tone.cell, tone.text, c.rate > 1 && "font-bold")}
-                      title={`1대 평균 필요 ${fmt(c.load, 1)}h / CAPA ${fmt(c.capa, 1)}h`}
+                      className={cn(td, "text-right text-base tabular-nums", !r.total && tone.cell, tone.text, c.rate > 1 && "font-bold", w === "avg" && "border-l font-semibold")}
+                      title={w === "avg" ? "계획이 있는 주차 평균" : `1대 평균 필요 ${fmt(c.load, 1)}h / CAPA ${fmt(c.capa, 1)}h`}
                     >
                       {pct(c.rate)}
                     </td>
