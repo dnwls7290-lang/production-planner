@@ -203,3 +203,28 @@ test('납품계획 엑셀을 불러오면 표의 ORDER 칸이 납품 주차로 �
   await expect(page.getByLabel('PAD-L 2026-11-30 주간')).toHaveValue('360')
   await expect(page.getByLabel('PAD-L C/T')).toHaveValue('120')
 })
+
+test('되돌리기: 잘못 입력하거나 앞 주를 지워도 되돌릴 수 있다', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '사출계획표 입력' }).click()
+  const ct = page.getByLabel('HS-2001 C/T')
+  await expect(ct).toHaveValue('48')
+  await ct.fill('60')
+  await expect(ct).toHaveValue('60')
+  await page.getByRole('button', { name: '↶ 되돌리기' }).click()
+  await expect(ct).toHaveValue('48')
+  await page.getByRole('button', { name: '↷ 다시 실행' }).click()
+  await expect(ct).toHaveValue('60')
+  await page.keyboard.press('Control+z')
+  await expect(ct).toHaveValue('48')
+
+  const dayCells = page.getByLabel(/^HS-2001 \d{4}-\d{2}-\d{2} 주간$/)
+  await expect(dayCells).toHaveCount(14)
+  // 앞 주 지우기는 두 번 눌러야 지워짐
+  await page.getByRole('button', { name: '앞 주 지우기' }).click()
+  await expect(dayCells).toHaveCount(14)
+  await page.getByRole('button', { name: /정말 지울까요/ }).click()
+  await expect(dayCells).toHaveCount(7)
+  await page.getByRole('button', { name: '↶ 되돌리기' }).click()
+  await expect(dayCells).toHaveCount(14)
+})

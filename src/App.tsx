@@ -1,8 +1,9 @@
 import { motion } from "motion/react"
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { machineLoad, tonnageLoad, weeklyHours } from "@/planner/calc"
 import { readSheetTable, sampleSheet, sheetToPlanner, type PlanSheet } from "@/planner/sheet"
 import { usePlannerData } from "@/planner/store"
+import { useUndo } from "@/planner/useUndo"
 import type { PlannerData } from "@/planner/types"
 import { LoadBars, LoadMatrix } from "@/planner/ui/LoadView"
 import { SheetGrid } from "@/planner/ui/SheetGrid"
@@ -35,6 +36,10 @@ export default function App() {
   }, [data.sheet, setData])
   const sheet = data.sheet ?? EMPTY_SHEET
   const setSheet = (f: (s: PlanSheet) => PlanSheet) => setData((d) => ({ ...d, sheet: f(d.sheet ?? EMPTY_SHEET) }))
+  const history = useUndo(
+    data.sheet,
+    useCallback((s: PlanSheet) => setData((d) => ({ ...d, sheet: s })), [setData]),
+  )
   /** 표 → 계산용 데이터 (설비·품번·주차별 생산수량) */
   const eff = useMemo(() => sheetToPlanner(sheet, data), [sheet, data])
   const weeks = useMemo(() => eff.weeks ?? [], [eff])
@@ -175,7 +180,7 @@ export default function App() {
           </p>
         </div>
       )}
-      {tab === "sheet" && <SheetGrid sheet={sheet} onChange={setSheet} />}
+      {tab === "sheet" && <SheetGrid sheet={sheet} onChange={setSheet} history={history} />}
       {tab === "machines" && <MachinesTable data={eff} setData={setMachines} fromSheet />}
       {tab === "settings" && <SettingsForm data={data} setData={setData} fromSheet />}
     </main>
