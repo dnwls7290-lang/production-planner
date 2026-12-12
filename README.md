@@ -1,0 +1,18 @@
+# Production Planner
+
+Vite + React + TypeScript + Tailwind CSS v4 프로젝트입니다.
+
+## 설치된 툴
+
+- [anime.js](https://github.com/juliangarnier/anime) (`animejs`)
+- [Motion](https://github.com/motiondivision/motion) (`motion`)
+- [bklit-ui](https://github.com/bklit/bklit-ui) 차트 컴포넌트 전체 (`src/components/charts`, shadcn 레지스트리 방식으로 소스가 복사되어 있음)
+
+## 실행
+
+```bash
+npm install
+npm run dev
+```
+
+bklit-ui 차트를 새로 추가하거나 업데이트하려면 `npx shadcn@latest add @bklit/<차트이름>`을 쓰면 됩니다 (`components.json`에 `@bklit` 레지스트리가 등록되어 있음).
