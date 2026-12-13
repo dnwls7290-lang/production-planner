@@ -12,14 +12,12 @@ export function PrintReport({
   hours,
   efficiency,
   source,
-  dates,
 }: {
   machines: LoadTable
   tonnage: LoadTable
   hours: number
   efficiency: number
   source: string
-  dates: string[]
 }) {
   const weeks = machines.weeks
   // 평균은 계획이 있는 주차만
@@ -42,7 +40,14 @@ export function PrintReport({
   const pct = (r: number) => (Number.isFinite(r) ? `${fmt(r * 100)}%` : "∞")
   const tone = (r: number) => (r > 1 ? "#b91c1c" : r >= 0.85 ? "#c2410c" : "#111")
   const bg = (r: number) => (r > 1 ? "#fee2e2" : r >= 0.85 ? "#ffedd5" : "transparent")
-  const day = (d?: string) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : "")
+  // 주차의 월~일 날짜
+  const range = (w: string) => {
+    const [y, n] = w.split("-W").map(Number)
+    const jan4 = new Date(y, 0, 4)
+    const mon = new Date(y, 0, 4 - ((jan4.getDay() || 7) - 1) + (n - 1) * 7)
+    const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6)
+    return `${mon.getMonth() + 1}/${mon.getDate()}~${sun.getMonth() + 1}/${sun.getDate()}`
+  }
   const [today] = useState(() => new Date())
   const printed = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
   // 85% 이상인 주가 있는 설비 (100% 초과가 있으면 빨강)
@@ -66,7 +71,7 @@ export function PrintReport({
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 18, fontWeight: 700 }}>사출 주간 CAPA 요약</div>
           <div>
-            {weeks.map(weekLabel).join(" · ")} ({day(dates[0])}~{day(dates[dates.length - 1])}){source ? ` · 계획표 ${source}` : ""}
+            {weeks.map((w) => `${weekLabel(w)} (${range(w)})`).join(" · ")}{source ? ` · 계획표 ${source}` : ""}
           </div>
         </div>
         <div style={{ textAlign: "right", fontSize: 9 }}>
