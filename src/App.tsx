@@ -1,4 +1,5 @@
 import { motion } from "motion/react"
+import { flushSync } from "react-dom"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { machineLoad, tonnageLoad, weeklyHours } from "@/planner/calc"
 import { readSheetTable, sampleSheet, sheetToPlanner, type PlanSheet } from "@/planner/sheet"
@@ -11,7 +12,7 @@ import { MachinesTable, SettingsForm } from "@/planner/ui/MasterTables"
 import { ImportExcel } from "@/planner/ui/ImportExcel"
 import { ImportStock } from "@/planner/ui/ImportStock"
 import { ImportDelivery } from "@/planner/ui/ImportDelivery"
-import { weekLabel } from "@/planner/weeks"
+import { isoWeek, nextWeek, weekLabel } from "@/planner/weeks"
 import { TonnageSummary } from "@/planner/ui/SummaryTable"
 import { PrintReport } from "@/planner/ui/PrintReport"
 import { Button } from "@/planner/ui/fields"
@@ -46,6 +47,16 @@ export default function App() {
   const weeks = useMemo(() => eff.weeks ?? [], [eff])
   const machines = useMemo(() => machineLoad(eff, weeks), [eff, weeks])
   const tonnage = useMemo(() => tonnageLoad(machines), [machines])
+  // 인쇄용: 오늘 기준 지난주 + 이번 주
+  const [printWeeks, setPrintWeeks] = useState(recentWeeks)
+  useEffect(() => {
+    // Ctrl+P로 인쇄해도 그날 기준 주차로 맞춤
+    const before = () => setPrintWeeks(recentWeeks())
+    window.addEventListener("beforeprint", before)
+    return () => window.removeEventListener("beforeprint", before)
+  }, [])
+  const printMachines = useMemo(() => machineLoad(eff, printWeeks), [eff, printWeeks])
+  const printTonnage = useMemo(() => tonnageLoad(printMachines), [printMachines])
   const over = machines.rows.filter((r) => weeks.some((w) => r.cells[w].rate > 1)).length
   // 설비 탭: 표에서 나온 설비 목록을 보여주고, 바꾼 톤수·가동률은 이름으로 저장
   const setMachines = (f: (d: PlannerData) => PlannerData) =>
@@ -172,8 +183,13 @@ export default function App() {
       {tab === "result" && (
         <div className="grid gap-5">
           <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/40 px-4 py-2.5 text-sm">
-            <span className="mr-auto text-muted-foreground">톤수별 요약, 호기별 부하율, 확인할 설비를 A4 한 장으로 뽑아요.</span>
-            <Button onClick={() => window.print()}>🖨️ A4 요약 인쇄</Button>
+            <span className="mr-auto text-muted-foreground">지난주·이번 주({printWeeks.map(weekLabel).join(", ")}) 톤수별 요약, 호기별 부하율, 확인할 설비를 A4 한 장으로 뽑아요.</span>
+            <Button
+              onClick={() => {
+                flushSync(() => setPrintWeeks(recentWeeks()))
+                window.print()
+              }}
+            >🖨️ A4 요약 인쇄</Button>
           </div>
           <TonnageSummary tonnage={tonnage} machines={machines} efficiency={data.settings.efficiency} />
           <div className="grid gap-5 lg:grid-cols-2">
@@ -192,16 +208,21 @@ export default function App() {
     </main>
     <div className="hidden print:block">
       <PrintReport
-        machines={machines}
-        tonnage={tonnage}
+        machines={printMachines}
+        tonnage={printTonnage}
         hours={weeklyHours(data.settings)}
         efficiency={data.settings.efficiency}
         source={sheet.source}
-        dates={sheet.dates}
       />
     </div>
     </>
   )
+}
+
+/** 오늘 기준 지난주 + 이번 주 */
+function recentWeeks() {
+  const cur = isoWeek(new Date())
+  return [nextWeek(cur, -1), cur]
 }
 
 const EMPTY_SHEET: PlanSheet = { source: "", dates: [], orderWeeks: [], rows: [] }

@@ -229,7 +229,8 @@ test('되돌리기: 잘못 입력하거나 앞 주를 지워도 되돌릴 수 �
   await expect(dayCells).toHaveCount(14)
 })
 
-test('A4 요약 인쇄: 인쇄할 때는 요약 한 장만 나온다', async ({ page }) => {
+test('A4 요약 인쇄: 인쇄할 때는 오늘 기준 지난주·이번 주 요약 한 장만 나온다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-14T09:00:00'))
   await importPlan(page)
   await page.getByRole('button', { name: /주간 CAPA 결과/ }).click()
   await expect(page.getByRole('button', { name: /A4 요약 인쇄/ })).toBeVisible()
@@ -241,4 +242,9 @@ test('A4 요약 인쇄: 인쇄할 때는 요약 한 장만 나온다', async ({ 
   await expect(report).toContainText('사출 주간 CAPA 요약')
   await expect(report.getByRole('row', { name: /1호기/ })).toContainText('(450T)')
   await expect(report.getByRole('row', { name: /15호기/ })).toHaveCount(0)
+  // 오늘 기준 지난주·이번 주 두 주만
+  await expect(report.getByRole('table').first().getByRole('columnheader')).toHaveCount(5)
+  await expect(report).toContainText('50주 (12/7~12/13) · 51주 (12/14~12/20)')
+  // 2호기 50주: 2,880개 ÷ 2 × 60초 = 24h
+  await expect(report.getByRole('row', { name: /2호기/ })).toContainText('24.0/143h')
 })
