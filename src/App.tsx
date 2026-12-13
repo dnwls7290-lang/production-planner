@@ -13,6 +13,7 @@ import { ImportStock } from "@/planner/ui/ImportStock"
 import { ImportDelivery } from "@/planner/ui/ImportDelivery"
 import { weekLabel } from "@/planner/weeks"
 import { TonnageSummary } from "@/planner/ui/SummaryTable"
+import { PrintReport } from "@/planner/ui/PrintReport"
 import { Button } from "@/planner/ui/fields"
 import { cn } from "@/lib/utils"
 
@@ -56,7 +57,8 @@ export default function App() {
     })
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-7xl flex-col gap-5 p-4 md:p-8">
+    <>
+    <main className="mx-auto flex min-h-svh w-full max-w-7xl flex-col gap-5 p-4 md:p-8 print:hidden">
       <header className="flex flex-wrap items-end gap-3">
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mr-auto">
           <h1 className="text-2xl font-semibold">사출 주간 CAPA 계산기</h1>
@@ -169,6 +171,10 @@ export default function App() {
 
       {tab === "result" && (
         <div className="grid gap-5">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/40 px-4 py-2.5 text-sm">
+            <span className="mr-auto text-muted-foreground">톤수별 요약, 호기별 부하율, 확인할 설비를 A4 한 장으로 뽑아요.</span>
+            <Button onClick={() => window.print()}>🖨️ A4 요약 인쇄</Button>
+          </div>
           <TonnageSummary tonnage={tonnage} machines={machines} efficiency={data.settings.efficiency} />
           <div className="grid gap-5 lg:grid-cols-2">
             <LoadBars table={machines} title="설비별 부하 vs CAPA" />
@@ -184,6 +190,17 @@ export default function App() {
       {tab === "machines" && <MachinesTable data={eff} setData={setMachines} fromSheet />}
       {tab === "settings" && <SettingsForm data={data} setData={setData} fromSheet />}
     </main>
+    <div className="hidden print:block">
+      <PrintReport
+        machines={machines}
+        tonnage={tonnage}
+        hours={weeklyHours(data.settings)}
+        efficiency={data.settings.efficiency}
+        source={sheet.source}
+        dates={sheet.dates}
+      />
+    </div>
+    </>
   )
 }
 

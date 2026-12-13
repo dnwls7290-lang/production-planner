@@ -228,3 +228,17 @@ test('되돌리기: 잘못 입력하거나 앞 주를 지워도 되돌릴 수 �
   await page.getByRole('button', { name: '↶ 되돌리기' }).click()
   await expect(dayCells).toHaveCount(14)
 })
+
+test('A4 요약 인쇄: 인쇄할 때는 요약 한 장만 나온다', async ({ page }) => {
+  await importPlan(page)
+  await page.getByRole('button', { name: /주간 CAPA 결과/ }).click()
+  await expect(page.getByRole('button', { name: /A4 요약 인쇄/ })).toBeVisible()
+  await expect(page.getByTestId('print-report')).toBeHidden()
+  await page.emulateMedia({ media: 'print' })
+  const report = page.getByTestId('print-report')
+  await expect(report).toBeVisible()
+  await expect(page.getByRole('button', { name: /A4 요약 인쇄/ })).toBeHidden()
+  await expect(report).toContainText('사출 주간 CAPA 요약')
+  await expect(report.getByRole('row', { name: /1호기/ })).toContainText('(450T)')
+  await expect(report.getByRole('row', { name: /15호기/ })).toHaveCount(0)
+})
