@@ -55,6 +55,7 @@ export function ImportExcel({ onImport }: { onImport: (ws: Worksheet) => void })
             {sheets.map((ws, i) => (
               <Button key={ws.name} variant={i === sheets.length - 1 ? "default" : "outline"} className="h-8" onClick={() => use(ws)}>
                 {ws.name}
+                {i === sheets.length - 1 && " (최신)"}
               </Button>
             ))}
           </div>

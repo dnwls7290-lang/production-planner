@@ -171,7 +171,7 @@ export function readSheetTable(ws: Worksheet): PlanSheet {
     for (let r = header; r <= header + 2 && !orderCols.length; r++)
       for (let c = col.order; c <= colCount; c++) {
         const t = norm(cellValue(ws.getCell(r, c)))
-        if (/^W\s*\d{1,2}$/.test(t)) orderCols.push({ c, label: t.replace(/\s+/g, "") })
+        if (/^W\s*\d{1,3}$/.test(t)) orderCols.push({ c, label: t.replace(/\s+/g, "") })
         else if (orderCols.length || c > col.order + 1) break
       }
   }
@@ -181,7 +181,7 @@ export function readSheetTable(ws: Worksheet): PlanSheet {
   // 머리글 아랫줄이 2단 머리글인지 (W50, MÃ THÀNH PHẨM, NGÀY 같은 글자가 있으면)
   const allNames = [...Object.values(HEAD).flat(), ...DAY, ...NIGHT] as string[]
   const subHeader = Array.from({ length: colCount }, (_, i) => norm(cellValue(ws.getCell(header + 1, i + 1)))).some(
-    (t) => allNames.includes(t) || /^W\s*\d{1,2}$/.test(t),
+    (t) => allNames.includes(t) || /^W\s*\d{1,3}$/.test(t),
   )
   const dataStart = subHeader ? header + 2 : header + 1
   const rows: SheetRow[] = []
